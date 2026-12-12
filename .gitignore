@@ -46,13 +46,6 @@ app.*.map.json
 /android/build/
 /android/app/build/
 
-# Fastlane
-fastlane/report.xml
-fastlane/Preview.html
-fastlane/screenshots
-fastlane/test_output
-vendor/bundle/
-
 # Local build & signing secrets (never commit)
 android/local.properties
 android/key.properties

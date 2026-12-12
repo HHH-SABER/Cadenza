@@ -42,7 +42,7 @@ CI (`.github/workflows/lint.yaml`, on push/PR to `main` and `Dev`) runs build_ru
 
 Lint: `analysis_options.yaml` includes `analysis_options_without_plugins.yaml` and enables the `riverpod_lint` analyzer plugin — keep the plugin block (comment says lints break without it).
 
-Release: pushing a tag `vX.Y.Z+N` triggers `flutter_build_and_release.yml` → Play Store via fastlane, using the `## [X.Y.Z+N]` section of `CHANGELOG.md` as release notes. Bump `pubspec.yaml` version and add a CHANGELOG entry in that format.
+Release: pushing a tag `vX.Y.Z+N` triggers `flutter_build_and_release.yml`, which creates the GitHub Release using the `## [X.Y.Z+N]` section of `CHANGELOG.md` as release notes. The installers (Windows single exe, MSI, setup.exe) and the signed APK are built locally and uploaded to the release by hand. Bump `pubspec.yaml` version and add a CHANGELOG entry in that format.
 
 ## Code Generation
 
