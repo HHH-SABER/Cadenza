@@ -73,7 +73,12 @@ jobs:
         run: |
           VERSION="${{ steps.version.outputs.version }}"
 
-          NOTES=$(awk "/^## \\[${VERSION//./\\.}\\]/{found=1; next} /^## \\[/{if(found) exit} found{print}" CHANGELOG.md)
+          # The version contains a '+', so the heading is matched literally.
+          NOTES=$(awk -v heading="## [$VERSION]" '
+            index($0, heading) == 1 { found = 1; next }
+            /^## \[/ { if (found) exit }
+            found { print }
+          ' CHANGELOG.md)
 
           # Trim leading/trailing blank lines
           NOTES=$(echo "$NOTES" | sed '/./,$!d' | sed -e :a -e '/^\n*$/{$d;N;ba}')
