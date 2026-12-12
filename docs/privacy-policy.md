@@ -10,7 +10,7 @@ Cadenza is designed as a local-first subscription tracker. Most data is stored o
 ## 1) Data Controller and Contact
 
 Data controller:
-- Legal entity/name: **Cadenza project maintainers**
+- Legal entity/name: **HHH-SABER**
 - Contact: **https://github.com/HHH-SABER/Cadenza/issues**
 - Mailing address: **Not publicly listed**
 
@@ -133,6 +133,6 @@ We may update this Privacy Policy from time to time. Updates will be posted at t
 ## 14) Contact
 
 For privacy requests or questions:
-- **Cadenza project maintainers**
+- **HHH-SABER**
 - **https://github.com/HHH-SABER/Cadenza/issues**
 - **Not publicly listed**

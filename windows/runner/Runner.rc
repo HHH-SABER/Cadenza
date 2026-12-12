@@ -89,11 +89,11 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Cadenza" "\0"
+            VALUE "CompanyName", "HHH-SABER" "\0"
             VALUE "FileDescription", "cadenza" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "cadenza" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Cadenza contributors. Licensed under GNU GPL v3.0." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 HHH-SABER. Licensed under GNU GPL v3.0." "\0"
             VALUE "OriginalFilename", "cadenza.exe" "\0"
             VALUE "ProductName", "cadenza" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

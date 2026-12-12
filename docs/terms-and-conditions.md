@@ -3,7 +3,7 @@
 Effective date: March 15, 2026
 Last updated: December 12, 2026
 
-These Terms & Conditions ("Terms") govern your use of the Cadenza mobile application ("App") provided by the Cadenza project maintainers ("Service Provider", "we", "us", or "our").
+These Terms & Conditions ("Terms") govern your use of the Cadenza mobile application ("App") provided by HHH-SABER ("Service Provider", "we", "us", or "our").
 
 By downloading, accessing, or using the App, you agree to these Terms.
 
@@ -63,7 +63,7 @@ We may suspend or end access to App distribution or support at any time. You may
 ## 10) Contact
 
 If you have questions about these Terms, contact:
-- Cadenza project maintainers
+- HHH-SABER
 - https://github.com/HHH-SABER/Cadenza/issues
 
 ## 11) Entire Agreement
