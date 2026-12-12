@@ -18,9 +18,10 @@ class TransactionsScreen extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final txAsync = ref.watch(transactionsControllerProvider);
-    final currencySymbol = ref.watch(
-      settingsControllerProvider.select((s) => s.value?.currency.symbol ?? ''),
+    final mainCurrency = ref.watch(
+      settingsControllerProvider.select((s) => s.value?.currency),
     );
+    final currencySymbol = mainCurrency?.symbol ?? '';
     final selectedMonth = useState(
       DateTime(DateTime.now().year, DateTime.now().month),
     );
@@ -31,7 +32,9 @@ class TransactionsScreen extends HookConsumerWidget {
     return Scaffold(
       appBar: const SubaraAppBar(),
       floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: 84 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.only(
+          bottom: 84 + MediaQuery.paddingOf(context).bottom,
+        ),
         child: FloatingActionButton.extended(
           onPressed: () => showTransactionFormSheet(context),
           icon: const Icon(Icons.add),
@@ -46,6 +49,10 @@ class TransactionsScreen extends HookConsumerWidget {
             items,
             start: monthStart,
             endExclusive: monthEnd,
+            // Historical rows keep the rate of their charge date.
+            amountOf: mainCurrency == null
+                ? null
+                : (tx) => tx.amountInMain(mainCurrency),
           );
           final visible = [
             for (final item in items)
@@ -120,16 +127,15 @@ class TransactionsScreen extends HookConsumerWidget {
                             itemCount: visible.length,
                             itemBuilder: (context, index) => _TransactionRow(
                               tx: visible[index],
-                              currency: currencySymbol,
+                              currency:
+                                  visible[index].currency?.displaySymbol ??
+                                  currencySymbol,
                               onTap: () => showTransactionFormSheet(
                                 context,
                                 existing: visible[index],
                               ),
-                              onDelete: () => _confirmDelete(
-                                context,
-                                ref,
-                                visible[index],
-                              ),
+                              onDelete: () =>
+                                  _confirmDelete(context, ref, visible[index]),
                             ),
                           ),
                   ),
@@ -233,29 +239,43 @@ class _LedgerSummaryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: cs.outline.withValues(alpha: 0.15)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: _MetricColumn(
-              label: 'ledger.expense'.tr(),
-              value: '$currency${summary.totalExpense.toStringAsFixed(2)}',
-              color: kCoralAccent,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: _MetricColumn(
+                  label: 'ledger.expense'.tr(),
+                  value: '$currency${summary.totalExpense.toStringAsFixed(2)}',
+                  color: kCoralAccent,
+                ),
+              ),
+              Expanded(
+                child: _MetricColumn(
+                  label: 'ledger.income'.tr(),
+                  value: '$currency${summary.totalIncome.toStringAsFixed(2)}',
+                  color: cs.tertiary,
+                ),
+              ),
+              Expanded(
+                child: _MetricColumn(
+                  label: 'ledger.net'.tr(),
+                  value: '$currency${summary.net.toStringAsFixed(2)}',
+                  color: cs.onSurface,
+                ),
+              ),
+            ],
           ),
-          Expanded(
-            child: _MetricColumn(
-              label: 'ledger.income'.tr(),
-              value: '$currency${summary.totalIncome.toStringAsFixed(2)}',
-              color: cs.tertiary,
+          if (summary.missingRateCount > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              'ledger.missing_rate'.tr(args: ['${summary.missingRateCount}']),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: cs.error),
             ),
-          ),
-          Expanded(
-            child: _MetricColumn(
-              label: 'ledger.net'.tr(),
-              value: '$currency${summary.net.toStringAsFixed(2)}',
-              color: cs.onSurface,
-            ),
-          ),
+          ],
         ],
       ),
     );
@@ -321,9 +341,7 @@ class _TransactionRow extends StatelessWidget {
     final amountPrefix = isExpense ? '-' : '+';
     final amountColor = isExpense ? kCoralAccent : cs.tertiary;
     final dateStr = DateFormat.MMMd(context.locale.toString()).format(tx.date);
-    final subtitleText = tx.note.isEmpty
-        ? dateStr
-        : '$dateStr · ${tx.note}';
+    final subtitleText = tx.note.isEmpty ? dateStr : '$dateStr · ${tx.note}';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),

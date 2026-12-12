@@ -2,9 +2,11 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/currency.dart';
 import '../models/daily_transaction.dart';
 import '../providers/settings_controller.dart';
 import '../providers/transactions_controller.dart';
+import 'currency_dropdown.dart';
 
 Future<void> showTransactionFormSheet(
   BuildContext context, {
@@ -37,6 +39,9 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
   late TransactionType _type;
   late String _category;
   late DateTime _date;
+
+  /// Null follows the main currency, like a subscription's billing currency.
+  late Currency? _currency;
   bool _saving = false;
 
   bool get _isEditing => widget.existing != null;
@@ -52,6 +57,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
     _type = e?.type ?? TransactionType.expense;
     _category = e?.category ?? _presets.first;
     _date = e?.date ?? DateTime.now();
+    _currency = e?.currency;
     _amountCtrl = TextEditingController(
       text: e == null ? '' : e.amount.toStringAsFixed(2),
     );
@@ -84,7 +90,9 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
 
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    final parsed = double.tryParse(_amountCtrl.text.trim().replaceAll(',', '.'));
+    final parsed = double.tryParse(
+      _amountCtrl.text.trim().replaceAll(',', '.'),
+    );
     if (parsed == null || parsed <= 0) return;
 
     final customCat = _customCategoryCtrl.text.trim();
@@ -92,14 +100,19 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
 
     setState(() => _saving = true);
     final notifier = ref.read(transactionsControllerProvider.notifier);
-    if (_isEditing) {
+    final existing = widget.existing;
+    if (existing != null) {
+      // Built by hand: copyWith can't clear the currency back to "main".
       await notifier.updateTransaction(
-        widget.existing!.copyWith(
+        DailyTransaction(
+          id: existing.id,
           amount: parsed,
           type: _type,
           category: effectiveCategory,
           date: _date,
           note: _noteCtrl.text.trim(),
+          currency: _currency,
+          fxRateAtCharge: existing.fxRateAtCharge,
         ),
       );
     } else {
@@ -109,6 +122,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
         category: effectiveCategory,
         date: _date,
         note: _noteCtrl.text.trim(),
+        currency: _currency,
       );
     }
     if (mounted) {
@@ -132,9 +146,11 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final symbol = ref.watch(
-      settingsControllerProvider.select((s) => s.value?.currency.symbol ?? ''),
+    final mainCurrency = ref.watch(
+      settingsControllerProvider.select((s) => s.value?.currency),
     );
+    final currency = _currency ?? mainCurrency;
+    final symbol = currency?.displaySymbol ?? '';
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final dateText = DateFormat.yMMMd(context.locale.toString()).format(_date);
 
@@ -208,6 +224,18 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                   decoration: InputDecoration(
                     labelText: 'dialogs.amount_label'.tr(),
                     prefixText: symbol.isEmpty ? null : '$symbol ',
+                    suffixIcon: currency == null
+                        ? null
+                        : CurrencyDropdown(
+                            value: currency,
+                            onChanged: (c) {
+                              if (_saving) return;
+                              setState(
+                                () => _currency = c == mainCurrency ? null : c,
+                              );
+                            },
+                          ),
+                    suffixIconConstraints: const BoxConstraints(),
                     border: const OutlineInputBorder(),
                   ),
                   validator: (value) {

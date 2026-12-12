@@ -74,7 +74,7 @@ final class TransactionsControllerProvider
 }
 
 String _$transactionsControllerHash() =>
-    r'7f50161bcfa731536f0f6919e346f9fbdb214ec3';
+    r'72faf0d25c8ce6e5e08370678e3abea3da6cceb9';
 
 abstract class _$TransactionsController
     extends $AsyncNotifier<List<DailyTransaction>> {

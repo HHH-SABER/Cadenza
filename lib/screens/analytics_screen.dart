@@ -92,7 +92,10 @@ class AnalyticsScreen extends HookConsumerWidget {
     );
   }
 
-  (DateTime start, DateTime endExclusive) _txWindow(_Period period, DateTime now) {
+  (DateTime start, DateTime endExclusive) _txWindow(
+    _Period period,
+    DateTime now,
+  ) {
     return switch (period) {
       _Period.month => (
         DateTime(now.year, now.month),
@@ -141,6 +144,7 @@ class AnalyticsScreen extends HookConsumerWidget {
       transactions,
       start: txStart,
       endExclusive: txEnd,
+      amountOf: (tx) => tx.amountInMain(settings.currency),
     );
     final mainToDisplay =
         settings.rateBetween(settings.currency, displayCurrency) ?? 1.0;
@@ -157,6 +161,7 @@ class AnalyticsScreen extends HookConsumerWidget {
             count: c.count,
           ),
       ],
+      missingRateCount: rawTxSummary.missingRateCount,
     );
     final ecoGroups = _groupByEcosystem(activeRaw, settings, multiplier);
     final currencyExposures = _groupByBillingCurrency(
@@ -411,6 +416,17 @@ class AnalyticsScreen extends HookConsumerWidget {
                 currency: displaySymbol,
               ),
             ],
+            if (txSummary.missingRateCount > 0) ...[
+              const SizedBox(height: 12),
+              Text(
+                'ledger.missing_rate'.tr(
+                  args: ['${txSummary.missingRateCount}'],
+                ),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -530,9 +546,7 @@ class _FixedVsDailyCard extends StatelessWidget {
                       ),
                     if (fixedShare < 1)
                       Expanded(
-                        flex: ((1 - fixedShare) * 1000)
-                            .round()
-                            .clamp(1, 1000),
+                        flex: ((1 - fixedShare) * 1000).round().clamp(1, 1000),
                         child: Container(color: cs.primary),
                       ),
                   ],
@@ -586,10 +600,7 @@ class _FixedVsDailyCard extends StatelessWidget {
 }
 
 class _DailyCategorySection extends StatelessWidget {
-  const _DailyCategorySection({
-    required this.summary,
-    required this.currency,
-  });
+  const _DailyCategorySection({required this.summary, required this.currency});
 
   final PeriodTransactionSummary summary;
   final String currency;
@@ -1014,10 +1025,7 @@ class _MissingRatesNote extends StatelessWidget {
             style: theme.textTheme.bodySmall?.copyWith(color: color),
           ),
         ),
-        TextButton(
-          onPressed: onRefresh,
-          child: Text('rates.refresh_now'.tr()),
-        ),
+        TextButton(onPressed: onRefresh, child: Text('rates.refresh_now'.tr())),
       ],
     );
   }
@@ -1161,9 +1169,7 @@ List<_CurrencyExposure> _groupByBillingCurrency(
         originalAmount: originals[entry.key]!,
         convertedAmount: convertedTotals[entry.key],
       ),
-  ]..sort(
-    (a, b) => (b.convertedAmount ?? 0).compareTo(a.convertedAmount ?? 0),
-  );
+  ]..sort((a, b) => (b.convertedAmount ?? 0).compareTo(a.convertedAmount ?? 0));
 }
 
 List<_CategoryGroup> _groupByCategory(

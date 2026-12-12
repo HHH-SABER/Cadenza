@@ -17,6 +17,11 @@ part 'notification_service.g.dart';
 NotificationService notificationService(Ref ref) =>
     LocalNotificationService.instance;
 
+/// Platforms whose scheduler can't repeat a reminder: reminders are planned
+/// as one-shots and swept when the app starts or resumes.
+bool get isDesktopPlatform =>
+    !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+
 abstract class NotificationService {
   Future<void> init();
 
@@ -30,6 +35,14 @@ abstract class NotificationService {
     required DateTime scheduledDate,
     DateTimeComponents? matchDateTimeComponents,
     MarkPaidAction? markPaid,
+  });
+
+  /// Shows a notification right away, for platforms without scheduled
+  /// reminders (the desktop sweep).
+  Future<void> showNotification({
+    required int id,
+    required String title,
+    required String body,
   });
 
   /// "Paid" taps on reminders, including the one that launched the app.
@@ -67,13 +80,18 @@ class LocalNotificationService implements NotificationService {
 
   bool get _isMobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
+  bool get _isWindows => !kIsWeb && Platform.isWindows;
+
+  bool get _isSupported => _isMobile || _isWindows;
+
   AndroidFlutterLocalNotificationsPlugin? get _android =>
       flutterLocalNotificationsPlugin
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
           >();
 
-  Future<List<PendingNotificationRequest>> get scheduledNotifications => _isMobile
+  Future<List<PendingNotificationRequest>> get scheduledNotifications =>
+      _isMobile
       ? flutterLocalNotificationsPlugin.pendingNotificationRequests()
       : Future.value(const []);
   @override
@@ -111,6 +129,11 @@ class LocalNotificationService implements NotificationService {
     final initializationSettings = InitializationSettings(
       android: initializationSettingsAndroid,
       iOS: initializationSettingsIOS,
+      windows: const WindowsInitializationSettings(
+        appName: 'Subara',
+        appUserModelId: 'io.devopen.subzilla',
+        guid: '271996a9-d031-48f2-8f3b-b15e96d6af5b',
+      ),
     );
 
     tz.initializeTimeZones();
@@ -122,7 +145,7 @@ class LocalNotificationService implements NotificationService {
       debugPrint('Could not resolve local timezone, using UTC: $e');
     }
 
-    if (!_isMobile) return;
+    if (!_isSupported) return;
 
     // "Paid" buttons open the app (showsUserInterface / foreground), so taps
     // arrive here in the main isolate, never in a background one that would
@@ -205,6 +228,28 @@ class LocalNotificationService implements NotificationService {
     DateTimeComponents? matchDateTimeComponents,
     MarkPaidAction? markPaid,
   }) async {
+    final payload = markPaid == null
+        ? null
+        : encodeMarkPaid((subId: markPaid.subId, charge: markPaid.charge));
+
+    if (_isWindows) {
+      // Windows schedules one-shots only (it ignores the repeat) and refuses
+      // a date in the past.
+      if (!scheduledDate.isAfter(DateTime.now())) return;
+      await flutterLocalNotificationsPlugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: tz.TZDateTime.from(scheduledDate, tz.local),
+        payload: payload,
+        notificationDetails: const NotificationDetails(
+          windows: WindowsNotificationDetails(),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+      return;
+    }
+
     if (!_isMobile) return;
     // Exact only when allowed: scheduling an exact alarm without the
     // permission throws, which would leave no reminders at all.
@@ -215,9 +260,7 @@ class LocalNotificationService implements NotificationService {
       title: title,
       body: body,
       scheduledDate: tz.TZDateTime.from(scheduledDate, tz.local),
-      payload: markPaid == null
-          ? null
-          : encodeMarkPaid((subId: markPaid.subId, charge: markPaid.charge)),
+      payload: payload,
       notificationDetails: NotificationDetails(
         iOS: DarwinNotificationDetails(
           categoryIdentifier: markPaid == null ? null : markPaidCategoryId,
@@ -245,6 +288,23 @@ class LocalNotificationService implements NotificationService {
   }
 
   @override
+  Future<void> showNotification({
+    required int id,
+    required String title,
+    required String body,
+  }) async {
+    if (!_isWindows) return;
+    await flutterLocalNotificationsPlugin.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: const NotificationDetails(
+        windows: WindowsNotificationDetails(),
+      ),
+    );
+  }
+
+  @override
   Future<void> cancelNotification(int id) async {
     if (!_isMobile) return;
     await flutterLocalNotificationsPlugin.cancel(id: id);
@@ -252,7 +312,7 @@ class LocalNotificationService implements NotificationService {
 
   @override
   Future<void> cancelAllNotifications() async {
-    if (!_isMobile) return;
+    if (!_isSupported) return;
     await flutterLocalNotificationsPlugin.cancelAll();
   }
 }

@@ -378,6 +378,149 @@ void main() {
     });
   });
 
+  group('decision reminders', () {
+    test('high-value renewals get a one-shot 7-day decision reminder', () {
+      final plan = planReminders(
+        [_sub(DateTime(2026, 3, 3), f: Frequency.yearly, name: 'VPS')],
+        now,
+        wantsDecisionReminder: (_) => true,
+      );
+
+      final decision = _all(plan, ReminderKind.decisionSoon);
+      expect(decision.take(2).map((r) => r.at), [
+        DateTime(2027, 2, 24, 12),
+        DateTime(2028, 2, 25, 12),
+      ]);
+      expect(decision.every((r) => r.repeat == null), isTrue);
+      expect(decision.first.daysBefore, decisionDaysBefore);
+    });
+
+    test('only the next charges get a decision reminder', () {
+      final plan = planReminders(
+        [_sub(DateTime(2026, 1, 15))],
+        now,
+        wantsDecisionReminder: (_) => true,
+      );
+
+      expect(_all(plan, ReminderKind.decisionSoon), hasLength(decisionHorizon));
+    });
+
+    test('no decision reminder without the predicate', () {
+      final plan = planReminders([
+        _sub(DateTime(2026, 3, 3), f: Frequency.yearly),
+      ], now);
+
+      expect(_all(plan, ReminderKind.decisionSoon), isEmpty);
+    });
+
+    test('a subscription that already reminds 7 days ahead gets none', () {
+      final plan = planReminders(
+        [_sub(DateTime(2026, 1, 15), daysBefore: 7)],
+        now,
+        wantsDecisionReminder: (_) => true,
+      );
+
+      expect(_all(plan, ReminderKind.decisionSoon), isEmpty);
+    });
+
+    test('a cycle shorter than the decision window is skipped', () {
+      final plan = planReminders(
+        [_sub(DateTime(2026, 11, 4), f: Frequency.weekly)],
+        now,
+        wantsDecisionReminder: (_) => true,
+      );
+
+      expect(_all(plan, ReminderKind.decisionSoon), isEmpty);
+    });
+
+    test('a snoozed subscription stays quiet until the snooze ends', () {
+      final plan = planReminders(
+        [
+          _sub(
+            DateTime(2026, 3, 3),
+            f: Frequency.yearly,
+          ).copyWith(remindersSnoozedUntil: DateTime(2027, 3)),
+        ],
+        now,
+        wantsDecisionReminder: (_) => true,
+      );
+
+      // The 2027 decision reminder falls inside the snooze; the next one does not.
+      expect(
+        _all(plan, ReminderKind.decisionSoon).first.at,
+        DateTime(2028, 2, 25, 12),
+      );
+    });
+  });
+
+  group('overdue reminders', () {
+    test('an unpaid manual charge repeats daily until marked paid', () {
+      final plan = planReminders([
+        _sub(DateTime(2026, 11, 2)).copyWith(autoRenew: false),
+      ], now);
+
+      final overdue = _all(plan, ReminderKind.overdue);
+      expect(overdue, hasLength(1));
+      expect(overdue.single.at, DateTime(2026, 11, 16, 12));
+      expect(overdue.single.repeat, DateTimeComponents.time);
+      expect(overdue.single.markPaidCharge, DateTime(2026, 11, 2));
+    });
+
+    test('a paid charge is not overdue', () {
+      final plan = planReminders([
+        _sub(
+          DateTime(2026, 11, 2),
+        ).copyWith(autoRenew: false, paidCharges: [DateTime(2026, 11, 2)]),
+      ], now);
+
+      expect(_all(plan, ReminderKind.overdue), isEmpty);
+    });
+  });
+
+  test('without OS repeats every reminder is a one-shot', () {
+    final plan = planReminders(
+      [_sub(DateTime(2026, 1, 15))],
+      now,
+      allowOsRepeats: false,
+      cap: 1000,
+    );
+
+    expect(plan, isNotEmpty);
+    expect(plan.every((r) => r.repeat == null), isTrue);
+    expect(_all(plan, ReminderKind.dueToday), hasLength(oneShotHorizon));
+  });
+
+  group('desktop sweep', () {
+    test('lists charges due today, tomorrow and overdue only', () {
+      final subs = [
+        _sub(DateTime(2026, 11, 16), name: 'today'),
+        _sub(DateTime(2026, 11, 17), name: 'tomorrow'),
+        _sub(DateTime(2026, 11, 20), name: 'later'),
+        _sub(DateTime(2026, 11, 2), name: 'overdue').copyWith(autoRenew: false),
+      ];
+
+      expect(dueForDesktopSweep(subs, now).map((s) => s.name).toSet(), {
+        'today',
+        'tomorrow',
+        'overdue',
+      });
+    });
+
+    test('ignores paused, cancelled and reminder-less subscriptions', () {
+      final subs = [
+        _sub(DateTime(2026, 11, 16), name: 'paused', status: SubStatus.paused),
+        _sub(
+          DateTime(2026, 11, 16),
+          name: 'cancelled',
+          status: SubStatus.cancelled,
+        ),
+        _sub(DateTime(2026, 11, 16), name: 'quiet', mode: ReminderMode.none),
+      ];
+
+      expect(dueForDesktopSweep(subs, now), isEmpty);
+    });
+  });
+
   // Fall-back DST day is 25h long: midnight + 24h stays on the same date.
   // Only bites when the test runs in such a zone, e.g.
   // TZ=America/New_York (ends 2026-11-01) or TZ=Europe/Berlin (2026-10-25).

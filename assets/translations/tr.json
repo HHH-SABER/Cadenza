@@ -209,7 +209,11 @@
 		"status_label": "Durum",
 		"trial_ends_label": "Deneme bitiş",
 		"repeat_label": "Tekrar",
-		"remind_days_chip": "{} gün önce"
+		"remind_days_chip": "{} gün önce",
+		"paste_bill": "Faturayı yapıştır",
+		"paste_bill_empty": "Panoda okunacak metin yok.",
+		"paste_bill_no_amount": "Panodaki metinde tutar bulunamadı.",
+		"paste_bill_filled": "Panodan dolduruldu."
 	},
 	"menu": {
 		"main_menu": "Ana Menü",
@@ -367,6 +371,7 @@
 		"due_in_days": "{} aboneliğinin ödemesine {} gün kaldı.",
 		"trial_ends_in_days": "{} ücretsiz denemenin bitmesine {} gün kaldı.",
 		"overdue": "{} ödemesi gecikti. Ödediysen ödendi olarak işaretle.",
+		"decision_soon": "{} aboneliğinin ödemesine {} gün kaldı. Hâlâ isteyip istemediğine şimdi karar ver.",
 		"mark_paid": "Ödendi"
 	},
 	"rates": {
@@ -596,6 +601,7 @@
 		"custom_category_hint": "İsteğe bağlı özel ad",
 		"delete_title": "Kayıt Silinsin mi?",
 		"delete_confirm": "{} kaydı silinsin mi?",
+		"missing_rate": "{} kayıt kur olmadığı için toplama dahil edilmedi.",
 		"categories": {
 			"food": "Yeme & İçme",
 			"transport": "Ulaşım",

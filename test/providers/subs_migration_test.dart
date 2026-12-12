@@ -10,6 +10,7 @@ import 'package:subs_tracker/models/settings_view_model.dart';
 import 'package:subs_tracker/models/sub_slice.dart';
 import 'package:subs_tracker/providers/settings_controller.dart';
 import 'package:subs_tracker/providers/subs_controller.dart';
+import 'package:subs_tracker/utils/notification_plan.dart';
 import 'package:subs_tracker/utils/notification_service.dart';
 
 import '../helpers/fake_notification_service.dart';
@@ -180,17 +181,27 @@ void main() {
           startDate: DateTime(2026, 1, 20),
         ),
       );
+    // Desktop schedulers can't repeat, so the plan is longer there.
+    int planned() => planReminders(
+      container.read(subsControllerProvider).value!,
+      DateTime.now(),
+      allowOsRepeats: !isDesktopPlatform,
+    ).length;
+
     await notifier.scheduleNotifications();
 
-    // 2 subs x (due today + due tomorrow), no duplicates from the rapid edits.
-    expect(notifications.scheduled, hasLength(4));
-    expect(notifications.scheduled.map((r) => r.id).toSet(), hasLength(4));
+    // The whole current plan, no duplicates from the rapid edits.
+    expect(notifications.scheduled, hasLength(planned()));
+    expect(
+      notifications.scheduled.map((r) => r.id).toSet(),
+      hasLength(notifications.scheduled.length),
+    );
 
     notifier.removeSlice(
       container.read(subsControllerProvider).value!.first.id,
     );
     await notifier.scheduleNotifications();
-    expect(notifications.scheduled, hasLength(2));
+    expect(notifications.scheduled, hasLength(planned()));
   });
 
   test('edits are ignored while stored data is undecodable', () async {

@@ -297,6 +297,19 @@ class SubsController extends _$SubsController {
 
   Future<void> _scheduling = Future.value();
 
+  /// A self-renewing charge worth at least this much in the main currency is
+  /// flagged a week ahead, so the user can still decide to cancel it.
+  static const _decisionAmountThreshold = 200;
+
+  /// Whether [sub] is worth a "keep it or not?" reminder before it renews.
+  bool _wantsDecisionReminder(SubSlice sub, SettingsViewModel? settings) {
+    if (!sub.autoRenew) return false;
+    if (sub.frequency == Frequency.yearly) return true;
+    if (settings == null) return false;
+    final inMain = settings.toMain(sub.myAmount, settings.currencyOf(sub));
+    return inMain != null && inMain >= _decisionAmountThreshold;
+  }
+
   /// Replaces all pending reminders with the plan for [subs] (defaults to the
   /// current state). Calls are serialised so rapid edits can't interleave a
   /// cancel-all with another run's scheduling.
@@ -306,13 +319,15 @@ class SubsController extends _$SubsController {
     final settings = _settingsWhenLoaded();
     return _scheduling = _scheduling.then((_) async {
       try {
-        final fireMinutes =
-            (await settings)?.reminderMinutes ?? defaultReminderMinutes;
+        final s = await settings;
+        final fireMinutes = s?.reminderMinutes ?? defaultReminderMinutes;
         await service.cancelAllNotifications();
         for (final r in planReminders(
           list,
           DateTime.now(),
           fireMinutes: fireMinutes,
+          allowOsRepeats: !isDesktopPlatform,
+          wantsDecisionReminder: (sub) => _wantsDecisionReminder(sub, s),
         )) {
           await service.scheduleNotification(
             id: r.id,
@@ -335,6 +350,36 @@ class SubsController extends _$SubsController {
     });
   }
 
+  String? _sweptDay;
+
+  /// Desktop reminders can't repeat, so charges due today or tomorrow and
+  /// overdue manual charges get a toast instead, once per day.
+  Future<void> sweepDesktopReminders() async {
+    if (!isDesktopPlatform) return;
+    final subs = state.value;
+    if (subs == null) return;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = today.toIso8601String().substring(0, 10);
+    if (_sweptDay == day) return;
+    _sweptDay = day;
+    try {
+      final service = ref.read(notificationServiceProvider);
+      final title = 'notifications.title'.tr();
+      var id = 0;
+      for (final sub in dueForDesktopSweep(subs, now)) {
+        final body = sub.isOverdue(now)
+            ? 'notifications.overdue'.tr(args: [sub.name])
+            : sub.isDueOn(today)
+            ? 'notifications.due_today'.tr(args: [sub.name])
+            : 'notifications.due_tomorrow'.tr(args: [sub.name]);
+        await service.showNotification(id: id++, title: title, body: body);
+      }
+    } catch (e) {
+      debugPrint('Failed to show desktop reminders: $e');
+    }
+  }
+
   String _reminderBody(PlannedReminder r) {
     final name = r.sub.name;
     final days = '${r.daysBefore}';
@@ -352,6 +397,9 @@ class SubsController extends _$SubsController {
         'notifications.trial_ends_tomorrow'.tr(args: [name]),
       ReminderKind.overdue => 'notifications.overdue'.tr(args: [name]),
       ReminderKind.trialEndsSoon => 'notifications.trial_ends_in_days'.tr(
+        args: [name, days],
+      ),
+      ReminderKind.decisionSoon => 'notifications.decision_soon'.tr(
         args: [name, days],
       ),
     };

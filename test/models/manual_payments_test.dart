@@ -1,3 +1,4 @@
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:subs_tracker/models/billing.dart';
 import 'package:subs_tracker/models/sub_slice.dart';
@@ -67,7 +68,8 @@ void main() {
     final plan = planReminders([_manual()], DateTime(2026, 11, 17, 9));
     final overdue = plan.where((r) => r.kind == ReminderKind.overdue).single;
     expect(overdue.at, DateTime(2026, 11, 17, 12));
-    expect(overdue.repeat, isNull);
+    // Daily until the charge is marked paid.
+    expect(overdue.repeat, DateTimeComponents.time);
 
     final late = planReminders(
       [_manual()],

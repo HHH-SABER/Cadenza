@@ -12,6 +12,9 @@ enum ReminderKind {
 
   /// A manually paid charge that hasn't been marked paid.
   overdue,
+
+  /// A high-value or yearly renewal is close: decide whether to keep it.
+  decisionSoon,
 }
 
 class PlannedReminder {
@@ -54,6 +57,13 @@ const oneShotHorizon = 12;
 /// Default reminder time of day, in minutes after midnight (12:00).
 const defaultReminderMinutes = 12 * 60;
 
+/// How many days before a charge the "decide whether to keep it" reminder
+/// fires for subscriptions that [planReminders] is told are worth a decision.
+const decisionDaysBefore = 7;
+
+/// How many upcoming charges get a decision reminder.
+const decisionHorizon = 2;
+
 typedef _Draft = ({
   SubSlice sub,
   ReminderKind kind,
@@ -71,11 +81,19 @@ typedef _Draft = ({
 /// reminder that crosses a month end, Feb 29, every-N-periods cycles) gets
 /// one-shots for the next [oneShotHorizon] charges. The result is sorted by
 /// fire time and limited to the [cap] soonest reminders.
+///
+/// [allowOsRepeats] is false on platforms whose scheduler only handles
+/// one-shots, so every reminder is planned as one.
+/// [wantsDecisionReminder] selects the subscriptions that also get a
+/// [decisionDaysBefore]-day decision reminder for their next
+/// [decisionHorizon] charges.
 List<PlannedReminder> planReminders(
   List<SubSlice> subs,
   DateTime now, {
   int cap = maxPendingReminders,
   int fireMinutes = defaultReminderMinutes,
+  bool allowOsRepeats = true,
+  bool Function(SubSlice sub)? wantsDecisionReminder,
 }) {
   DateTime fireOn(DateTime day, [int daysBefore = 0]) => DateTime(
     day.year,
@@ -139,7 +157,9 @@ List<PlannedReminder> planReminders(
       // A manual charge's due-day reminder gets a "Paid" button for that
       // charge, so it can't be an OS repeat.
       final markable = kind == ReminderKind.dueToday && !sub.autoRenew;
-      var repeat = markable ? null : _repeatFor(sub, daysBefore);
+      var repeat = markable || !allowOsRepeats
+          ? null
+          : _repeatFor(sub, daysBefore);
       if (repeat != null) {
         // The plugin starts a repeat at the next match from now, not at the
         // date we pass. If that isn't our first reminder (a future start, a
@@ -177,7 +197,8 @@ List<PlannedReminder> planReminders(
           sub: sub,
           kind: ReminderKind.overdue,
           at: at,
-          repeat: null,
+          // Daily until the charge is marked paid.
+          repeat: allowOsRepeats ? DateTimeComponents.time : null,
           daysBefore: 0,
           markPaidCharge: sub.unpaidCharge(now),
         ));
@@ -189,6 +210,33 @@ List<PlannedReminder> planReminders(
     // charge, which is confusing; skip it.
     if (before && days < _minCycleDays(sub)) {
       addSeries(ReminderKind.dueSoon, days);
+    }
+
+    // Skipped when the user already asked for a reminder at least as early,
+    // or when the cycle is too short for a decision window.
+    if ((wantsDecisionReminder?.call(sub) ?? false) &&
+        !(before && days >= decisionDaysBefore) &&
+        decisionDaysBefore < _minCycleDays(sub)) {
+      bool ok(DateTime d) {
+        final at = fireOn(d, decisionDaysBefore);
+        return at.isAfter(now) && allowed(at);
+      }
+
+      for (final charge in _upcomingCharges(
+        sub,
+        now,
+        ok,
+        count: decisionHorizon,
+      )) {
+        drafts.add((
+          sub: sub,
+          kind: ReminderKind.decisionSoon,
+          at: fireOn(charge, decisionDaysBefore),
+          repeat: null,
+          daysBefore: decisionDaysBefore,
+          markPaidCharge: null,
+        ));
+      }
     }
   }
 
@@ -204,6 +252,20 @@ List<PlannedReminder> planReminders(
         daysBefore: d.daysBefore,
         markPaidCharge: d.markPaidCharge,
       ),
+  ];
+}
+
+/// Subscriptions worth a toast on a platform without scheduled reminders:
+/// a charge due today or tomorrow, or a manual charge that is overdue.
+List<SubSlice> dueForDesktopSweep(List<SubSlice> subs, DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  final tomorrow = DateTime(now.year, now.month, now.day + 1);
+  return [
+    for (final sub in subs)
+      if (sub.status == SubStatus.active &&
+          sub.reminderMode != ReminderMode.none &&
+          (sub.isOverdue(now) || sub.isDueOn(today) || sub.isDueOn(tomorrow)))
+        sub,
   ];
 }
 

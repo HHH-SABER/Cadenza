@@ -209,7 +209,11 @@
 		"status_label": "Status",
 		"trial_ends_label": "Trial ends",
 		"repeat_label": "Repeats",
-		"remind_days_chip": "{}d before"
+		"remind_days_chip": "{}d before",
+		"paste_bill": "Paste bill",
+		"paste_bill_empty": "The clipboard has no text to read.",
+		"paste_bill_no_amount": "No amount found in the clipboard text.",
+		"paste_bill_filled": "Filled from the clipboard."
 	},
 	"menu": {
 		"main_menu": "Main Menu",
@@ -367,6 +371,7 @@
 		"due_in_days": "Your {} subscription renews in {} days.",
 		"trial_ends_in_days": "Your {} free trial ends in {} days.",
 		"overdue": "Your {} payment is overdue. Mark it paid once you have paid.",
+		"decision_soon": "Your {} subscription renews in {} days. Decide now if you still want it.",
 		"mark_paid": "Paid"
 	},
 	"rates": {
@@ -596,6 +601,7 @@
 		"custom_category_hint": "Optional custom label",
 		"delete_title": "Delete Entry?",
 		"delete_confirm": "Remove {} entry?",
+		"missing_rate": "{} entries left out: no exchange rate.",
 		"categories": {
 			"food": "Food & Dining",
 			"transport": "Transport",

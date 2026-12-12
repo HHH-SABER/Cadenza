@@ -209,7 +209,11 @@
 		"status_label": "状态",
 		"trial_ends_label": "试用期结束",
 		"repeat_label": "重复间隔",
-		"remind_days_chip": "提前 {} 天"
+		"remind_days_chip": "提前 {} 天",
+		"paste_bill": "粘贴账单",
+		"paste_bill_empty": "剪贴板里没有可读取的文本。",
+		"paste_bill_no_amount": "剪贴板文本里没有识别到金额。",
+		"paste_bill_filled": "已从剪贴板填入。"
 	},
 	"menu": {
 		"main_menu": "主菜单",
@@ -367,6 +371,7 @@
 		"due_in_days": "你的 {} 订阅将在 {} 天后自动续费。",
 		"trial_ends_in_days": "你的 {} 免费试用将在 {} 天后结束。",
 		"overdue": "你的 {} 账单已逾期，付款后请及时标记为已付。",
+		"decision_soon": "你的 {} 订阅将在 {} 天后自动续费，现在决定是否继续保留。",
 		"mark_paid": "已付款"
 	},
 	"rates": {
@@ -596,6 +601,7 @@
 		"custom_category_hint": "可选填，留空则使用上方所选分类",
 		"delete_title": "删除流水？",
 		"delete_confirm": "确定要删除这笔「{}」记录吗？",
+		"missing_rate": "有 {} 笔因缺少汇率未计入合计。",
 		"categories": {
 			"food": "餐饮",
 			"transport": "交通",

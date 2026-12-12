@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 
+import 'currency.dart';
+
 enum TransactionType {
   expense,
   income;
@@ -50,6 +52,8 @@ class DailyTransaction {
     required this.category,
     required this.date,
     this.note = '',
+    this.currency,
+    this.fxRateAtCharge,
   });
 
   factory DailyTransaction.fromMap(Map<String, Object?> map) {
@@ -61,6 +65,8 @@ class DailyTransaction {
       category: map['category'] as String? ?? 'other',
       date: DateTime.tryParse(rawDate) ?? DateTime.now(),
       note: map['note'] as String? ?? '',
+      currency: Currency.fromCode(map['currency'] as String?),
+      fxRateAtCharge: (map['fx_rate_at_charge'] as num?)?.toDouble(),
     );
   }
 
@@ -79,6 +85,21 @@ class DailyTransaction {
   final DateTime date;
   final String note;
 
+  /// Currency [amount] was charged in; null means the main currency.
+  final Currency? currency;
+
+  /// How many units of the main currency one [currency] unit was worth on
+  /// the charge date, frozen at write time so history doesn't drift.
+  final double? fxRateAtCharge;
+
+  /// [amount] in [main], or null when the charge-time rate is missing.
+  double? amountInMain(Currency main) {
+    final from = currency;
+    if (from == null || from == main) return amount;
+    final rate = fxRateAtCharge;
+    return rate != null && rate > 0 ? amount * rate : null;
+  }
+
   Map<String, Object?> toMap() => {
     'id': id,
     'amount': amount,
@@ -86,6 +107,8 @@ class DailyTransaction {
     'category': category,
     'date': date.toIso8601String(),
     'note': note,
+    'currency': currency?.name,
+    'fx_rate_at_charge': fxRateAtCharge,
   };
 
   DailyTransaction copyWith({
@@ -95,6 +118,8 @@ class DailyTransaction {
     String? category,
     DateTime? date,
     String? note,
+    Currency? currency,
+    double? fxRateAtCharge,
   }) => DailyTransaction(
     id: id ?? this.id,
     amount: amount ?? this.amount,
@@ -102,6 +127,21 @@ class DailyTransaction {
     category: category ?? this.category,
     date: date ?? this.date,
     note: note ?? this.note,
+    currency: currency ?? this.currency,
+    fxRateAtCharge: fxRateAtCharge ?? this.fxRateAtCharge,
+  );
+
+  /// Copy with the charge-time rate replaced; null clears it, which
+  /// [copyWith] can't do.
+  DailyTransaction withRateAtCharge(double? rate) => DailyTransaction(
+    id: id,
+    amount: amount,
+    type: type,
+    category: category,
+    date: date,
+    note: note,
+    currency: currency,
+    fxRateAtCharge: rate,
   );
 
   @override
@@ -113,10 +153,21 @@ class DailyTransaction {
           other.type == type &&
           other.category == category &&
           other.date == date &&
-          other.note == note;
+          other.note == note &&
+          other.currency == currency &&
+          other.fxRateAtCharge == fxRateAtCharge;
 
   @override
-  int get hashCode => Object.hash(id, amount, type, category, date, note);
+  int get hashCode => Object.hash(
+    id,
+    amount,
+    type,
+    category,
+    date,
+    note,
+    currency,
+    fxRateAtCharge,
+  );
 }
 
 class CategorySpend {
@@ -138,6 +189,7 @@ class PeriodTransactionSummary {
     required this.expenseCount,
     required this.incomeCount,
     required this.expenseByCategory,
+    this.missingRateCount = 0,
   });
 
   final double totalExpense;
@@ -146,6 +198,9 @@ class PeriodTransactionSummary {
   final int incomeCount;
   final List<CategorySpend> expenseByCategory;
 
+  /// Rows left out of the totals because they had no usable amount.
+  final int missingRateCount;
+
   double get net => totalIncome - totalExpense;
 }
 
@@ -153,26 +208,33 @@ PeriodTransactionSummary summarizeTransactions(
   List<DailyTransaction> items, {
   required DateTime start,
   required DateTime endExclusive,
+  double? Function(DailyTransaction)? amountOf,
 }) {
   var totalExpense = 0.0;
   var totalIncome = 0.0;
   var expenseCount = 0;
   var incomeCount = 0;
+  var missingRateCount = 0;
   final byCategory = <String, ({double amount, int count})>{};
 
   for (final tx in items) {
     if (tx.date.isBefore(start) || !tx.date.isBefore(endExclusive)) continue;
+    final value = amountOf == null ? tx.amount : amountOf(tx);
+    if (value == null) {
+      missingRateCount++;
+      continue;
+    }
     switch (tx.type) {
       case TransactionType.expense:
-        totalExpense += tx.amount;
+        totalExpense += value;
         expenseCount++;
         final prev = byCategory[tx.category];
         byCategory[tx.category] = (
-          amount: (prev?.amount ?? 0) + tx.amount,
+          amount: (prev?.amount ?? 0) + value,
           count: (prev?.count ?? 0) + 1,
         );
       case TransactionType.income:
-        totalIncome += tx.amount;
+        totalIncome += value;
         incomeCount++;
     }
   }
@@ -188,5 +250,6 @@ PeriodTransactionSummary summarizeTransactions(
     expenseCount: expenseCount,
     incomeCount: incomeCount,
     expenseByCategory: categories,
+    missingRateCount: missingRateCount,
   );
 }

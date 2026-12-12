@@ -76,7 +76,7 @@ final class SubsControllerProvider
   SubsController create() => SubsController();
 }
 
-String _$subsControllerHash() => r'2a6f902de4a8718d87fa9e13d3cf5853b80ace2d';
+String _$subsControllerHash() => r'eb11ce3d6c0face67161966fd13946793509c175';
 
 @JsonPersist()
 abstract class _$SubsControllerBase extends $AsyncNotifier<List<SubSlice>> {

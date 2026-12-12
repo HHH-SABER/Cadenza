@@ -3,6 +3,20 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'brand.freezed.dart';
 part 'brand.g.dart';
 
+/// A reference plan price of a brand ("Plus", "$20/month").
+@freezed
+abstract class BrandTier with _$BrandTier {
+  const factory BrandTier({
+    required String label,
+    required double amount,
+    String? currency,
+    String? frequency,
+  }) = _BrandTier;
+
+  factory BrandTier.fromJson(Map<String, dynamic> json) =>
+      _$BrandTierFromJson(json);
+}
+
 @freezed
 abstract class Brand with _$Brand {
   const factory Brand({
@@ -19,6 +33,9 @@ abstract class Brand with _$Brand {
     String? accentColor,
     List<String>? aliases,
     String? manageUrl,
+
+    /// Reference plan prices, cheapest first; null when unknown.
+    List<BrandTier>? tiers,
   }) = _Brand;
 
   const Brand._();
@@ -40,6 +57,21 @@ abstract class Brand with _$Brand {
       ...?aliases,
     ];
     return candidates.any((c) => c != null && _foldQuery(c).contains(q));
+  }
+
+  /// Whether [billText] (a pasted bank SMS, payment notification or receipt)
+  /// mentions this brand by display name, name or alias.
+  bool appearsIn(String billText) {
+    final haystack = billText.trim().toLowerCase();
+    if (haystack.isEmpty) return false;
+    return [
+      text,
+      name,
+      ...?aliases,
+    ].whereType<String>().any((candidate) {
+      final needle = candidate.trim().toLowerCase();
+      return needle.isNotEmpty && haystack.contains(needle);
+    });
   }
 }
 

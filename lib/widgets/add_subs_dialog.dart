@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -12,10 +13,12 @@ import '../providers/brands_provider.dart';
 import '../providers/exchange_rate_provider.dart';
 import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
+import '../utils/billing_clipboard_parser.dart';
 import '../utils/billing_labels.dart';
 import '../utils/brand_utils.dart';
 import '../utils/color_palette.dart';
 import 'brand_logo.dart';
+import 'currency_dropdown.dart';
 import 'exchange_rate_dialog.dart';
 import 'live_conversion_banner.dart';
 import 'status_picker.dart';
@@ -147,6 +150,80 @@ class AddSubsSheet extends HookConsumerWidget {
       brandFocusNode.unfocus();
     }
 
+    /// Sets the billing currency (null follows the main currency) and fetches
+    /// a live rate for it when none is known yet.
+    Future<void> setBillingCurrency(Currency? picked) async {
+      draftSlice.value = draftSlice.value.copyWith(currency: picked);
+      final s = settings;
+      if (s == null || picked == null || s.hasRate(picked)) return;
+      await ref
+          .read(exchangeRateSyncProvider.notifier)
+          .refresh(requiredCurrency: picked);
+    }
+
+    /// Fills price, currency and cycle from one of the brand's reference plans.
+    Future<void> applyTier(BrandTier tier) async {
+      amountCtrl.text = _amountText(tier.amount);
+      final frequency = switch (tier.frequency) {
+        'daily' => Frequency.daily,
+        'weekly' => Frequency.weekly,
+        'yearly' => Frequency.yearly,
+        'monthly' => Frequency.monthly,
+        _ => null,
+      };
+      if (frequency != null) {
+        draftSlice.value = draftSlice.value.copyWith(frequency: frequency);
+      }
+      final tierCurrency = Currency.fromCode(tier.currency);
+      if (tierCurrency != null) {
+        await setBillingCurrency(
+          tierCurrency == settings?.currency ? null : tierCurrency,
+        );
+      }
+    }
+
+    /// Reads a copied bill (bank SMS, payment notification, receipt e-mail) and
+    /// fills the form from it. Parsing happens on the device; nothing is sent.
+    Future<void> prefillFromClipboard(List<Brand> allBrands) async {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text?.trim() ?? '';
+      if (text.isEmpty) {
+        messenger?.showSnackBar(
+          SnackBar(content: Text('dialogs.paste_bill_empty'.tr())),
+        );
+        return;
+      }
+      final bill = parseBillText(text);
+      if (!bill.hasAmount) {
+        messenger?.showSnackBar(
+          SnackBar(content: Text('dialogs.paste_bill_no_amount'.tr())),
+        );
+        return;
+      }
+
+      final brand = allBrands.where((b) => b.appearsIn(text)).firstOrNull;
+      if (brand != null) {
+        selectBrand(brand);
+      } else if (bill.merchant != null) {
+        nameCtrl.text = bill.merchant!;
+      }
+      amountCtrl.text = _amountText(bill.amount!);
+      final billCurrency = bill.currency;
+      if (billCurrency != null) {
+        await setBillingCurrency(
+          billCurrency == settings?.currency ? null : billCurrency,
+        );
+      }
+      final billDate = bill.date;
+      if (billDate != null) {
+        draftSlice.value = draftSlice.value.copyWith(startDate: billDate);
+      }
+      messenger?.showSnackBar(
+        SnackBar(content: Text('dialogs.paste_bill_filled'.tr())),
+      );
+    }
+
     Future<void> openCustomColorPicker() async {
       var tempColor = Color(draftSlice.value.color);
       final result = await showDialog<Color>(
@@ -192,6 +269,7 @@ class AddSubsSheet extends HookConsumerWidget {
 
     Widget buildSheetContent(List<Brand> allBrands) {
       final tabTargets = _kTabBrandNames[presetTab.value] ?? const [];
+      final tiers = draftSlice.value.brand?.tiers ?? const <BrandTier>[];
       final popularBrands = [
         for (final name in tabTargets)
           ...allBrands.where((b) => b.text == name).take(1),
@@ -490,7 +568,19 @@ class AddSubsSheet extends HookConsumerWidget {
                           const Expanded(child: Divider()),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => prefillFromClipboard(allBrands),
+                          icon: const Icon(
+                            Icons.content_paste_go_rounded,
+                            size: 18,
+                          ),
+                          label: Text('dialogs.paste_bill'.tr()),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       // Grouped form card
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12),
@@ -576,37 +666,17 @@ class AddSubsSheet extends HookConsumerWidget {
                                               theme.textTheme.bodyMedium,
                                           suffixIcon: settings == null
                                               ? null
-                                              : _CurrencyDropdown(
+                                              : CurrencyDropdown(
                                                   value: settings.currencyOf(
                                                     draftSlice.value,
                                                   ),
                                                   onChanged: (c) async {
                                                     // Same as main = follow main.
-                                                    final picked =
-                                                        c == settings.currency
-                                                        ? null
-                                                        : c;
-                                                    draftSlice.value =
-                                                        draftSlice.value
-                                                            .copyWith(
-                                                              currency: picked,
-                                                            );
-                                                    if (picked == null ||
-                                                        settings.hasRate(
-                                                          picked,
-                                                        )) {
-                                                      return;
-                                                    }
-                                                    // Prefer live fetch silently before asking the user manually.
-                                                    await ref
-                                                        .read(
-                                                          exchangeRateSyncProvider
-                                                              .notifier,
-                                                        )
-                                                        .refresh(
-                                                          requiredCurrency:
-                                                              picked,
-                                                        );
+                                                    await setBillingCurrency(
+                                                      c == settings.currency
+                                                          ? null
+                                                          : c,
+                                                    );
                                                   },
                                                 ),
                                           suffixIconConstraints:
@@ -630,6 +700,11 @@ class AddSubsSheet extends HookConsumerWidget {
                                   ],
                                 ),
                               ),
+                              if (tiers.isNotEmpty)
+                                _BrandTierChips(
+                                  tiers: tiers,
+                                  onSelected: applyTier,
+                                ),
                               if (settings != null &&
                                   billingCurrency != previewCurrency)
                                 LiveConversionBanner(
@@ -724,54 +799,6 @@ class AddSubsSheet extends HookConsumerWidget {
                                   ],
                                 ),
                               ),
-                              if (settings != null &&
-                                  billingCurrency != previewCurrency)
-                                LiveConversionBanner(
-                                  amountText: amountCtrl.text,
-                                  billingCurrency: billingCurrency,
-                                  previewCurrency: previewCurrency,
-                                  settings: settings,
-                                  isRefreshing: rateSync.isRefreshing,
-                                  onCyclePreviewCurrency: () {
-                                    previewCurrencyState.value =
-                                        nextPreviewCurrency(
-                                          current: previewCurrency,
-                                          billingCurrency: billingCurrency,
-                                          settings: settings,
-                                        );
-                                  },
-                                  onRefreshRates: () => ref
-                                      .read(exchangeRateSyncProvider.notifier)
-                                      .refresh(force: true),
-                                  onEditRate: () async {
-                                    final targetForEdit =
-                                        billingCurrency == settings.currency
-                                        ? previewCurrency
-                                        : billingCurrency;
-                                    final edit = await showExchangeRateDialog(
-                                      context,
-                                      from: targetForEdit,
-                                      main: settings.currency,
-                                      current: settings.rateFor(targetForEdit),
-                                    );
-                                    if (edit is RateSet) {
-                                      ref
-                                          .read(
-                                            settingsControllerProvider.notifier,
-                                          )
-                                          .setExchangeRate(
-                                            targetForEdit,
-                                            edit.rate,
-                                          );
-                                    } else if (edit is RateRemoved) {
-                                      ref
-                                          .read(
-                                            settingsControllerProvider.notifier,
-                                          )
-                                          .setExchangeRate(targetForEdit, null);
-                                    }
-                                  },
-                                ),
                               Divider(
                                 height: 0,
                                 indent: 16,
@@ -805,54 +832,6 @@ class AddSubsSheet extends HookConsumerWidget {
                                   ],
                                 ),
                               ),
-                              if (settings != null &&
-                                  billingCurrency != previewCurrency)
-                                LiveConversionBanner(
-                                  amountText: amountCtrl.text,
-                                  billingCurrency: billingCurrency,
-                                  previewCurrency: previewCurrency,
-                                  settings: settings,
-                                  isRefreshing: rateSync.isRefreshing,
-                                  onCyclePreviewCurrency: () {
-                                    previewCurrencyState.value =
-                                        nextPreviewCurrency(
-                                          current: previewCurrency,
-                                          billingCurrency: billingCurrency,
-                                          settings: settings,
-                                        );
-                                  },
-                                  onRefreshRates: () => ref
-                                      .read(exchangeRateSyncProvider.notifier)
-                                      .refresh(force: true),
-                                  onEditRate: () async {
-                                    final targetForEdit =
-                                        billingCurrency == settings.currency
-                                        ? previewCurrency
-                                        : billingCurrency;
-                                    final edit = await showExchangeRateDialog(
-                                      context,
-                                      from: targetForEdit,
-                                      main: settings.currency,
-                                      current: settings.rateFor(targetForEdit),
-                                    );
-                                    if (edit is RateSet) {
-                                      ref
-                                          .read(
-                                            settingsControllerProvider.notifier,
-                                          )
-                                          .setExchangeRate(
-                                            targetForEdit,
-                                            edit.rate,
-                                          );
-                                    } else if (edit is RateRemoved) {
-                                      ref
-                                          .read(
-                                            settingsControllerProvider.notifier,
-                                          )
-                                          .setExchangeRate(targetForEdit, null);
-                                    }
-                                  },
-                                ),
                               Divider(
                                 height: 0,
                                 indent: 16,
@@ -1091,10 +1070,9 @@ class AddSubsSheet extends HookConsumerWidget {
                                     ),
                                     Switch.adaptive(
                                       value: draftSlice.value.autoRenew,
-                                      onChanged: (v) => draftSlice.value =
-                                          draftSlice.value.copyWith(
-                                            autoRenew: v,
-                                          ),
+                                      onChanged: (v) =>
+                                          draftSlice.value = draftSlice.value
+                                              .copyWith(autoRenew: v),
                                     ),
                                   ],
                                 ),
@@ -1447,28 +1425,39 @@ class _IntervalDropdown extends StatelessWidget {
   }
 }
 
-/// Compact currency code picker shown at the end of the price field.
-class _CurrencyDropdown extends StatelessWidget {
-  const _CurrencyDropdown({required this.value, required this.onChanged});
+/// Reference plan prices of the selected brand; tapping one fills the price.
+class _BrandTierChips extends StatelessWidget {
+  const _BrandTierChips({required this.tiers, required this.onSelected});
 
-  final Currency value;
-  final ValueChanged<Currency> onChanged;
+  final List<BrandTier> tiers;
+  final ValueChanged<BrandTier> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    return DropdownButtonHideUnderline(
-      child: DropdownButton<Currency>(
-        value: value,
-        isDense: true,
-        style: Theme.of(context).textTheme.labelLarge,
-        items: [
-          for (final c in Currency.values)
-            DropdownMenuItem(value: c, child: Text(c.code)),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final tier in tiers)
+            ActionChip(
+              label: Text(_tierLabel(tier)),
+              onPressed: () => onSelected(tier),
+              visualDensity: VisualDensity.compact,
+            ),
         ],
-        onChanged: (c) {
-          if (c != null) onChanged(c);
-        },
       ),
     );
   }
+}
+
+String _amountText(double amount) => amount == amount.roundToDouble()
+    ? amount.toStringAsFixed(0)
+    : amount.toStringAsFixed(2);
+
+String _tierLabel(BrandTier tier) {
+  final symbol =
+      Currency.fromCode(tier.currency)?.displaySymbol ?? tier.currency ?? '';
+  return '${tier.label} $symbol${_amountText(tier.amount)}';
 }

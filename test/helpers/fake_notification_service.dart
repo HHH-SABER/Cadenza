@@ -16,6 +16,7 @@ class FakeNotificationService implements NotificationService {
           MarkPaidAction? markPaid,
         })
       >[];
+  final shown = <({int id, String body})>[];
   int cancelAllCount = 0;
   int permissionRequests = 0;
 
@@ -49,6 +50,15 @@ class FakeNotificationService implements NotificationService {
 
   @override
   Stream<MarkPaidRequest> get markPaidRequests => markPaidTaps.stream;
+
+  @override
+  Future<void> showNotification({
+    required int id,
+    required String title,
+    required String body,
+  }) async {
+    shown.add((id: id, body: body));
+  }
 
   @override
   Future<bool?> exactRemindersAllowed() async => null;

@@ -41,7 +41,12 @@ class _AppStartupState extends ConsumerState<AppStartup>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // The Wrapped season/year depends on the date; refresh it after a long pause.
-    if (state == AppLifecycleState.resumed) ref.invalidate(clockNowProvider);
+    if (state == AppLifecycleState.resumed) {
+      ref.invalidate(clockNowProvider);
+      unawaited(
+        ref.read(subsControllerProvider.notifier).sweepDesktopReminders(),
+      );
+    }
   }
 
   @override
@@ -62,6 +67,11 @@ class _AppStartupState extends ConsumerState<AppStartup>
                   subs,
                   (s) => settings.currencyOf(s).symbol,
                 ),
+              );
+              unawaited(
+                ref
+                    .read(subsControllerProvider.notifier)
+                    .sweepDesktopReminders(),
               );
             });
           });

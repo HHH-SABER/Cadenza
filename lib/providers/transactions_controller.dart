@@ -1,7 +1,10 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../models/currency.dart';
 import '../models/daily_transaction.dart';
+import '../models/money.dart';
 import '../services/transactions_db.dart';
+import 'settings_controller.dart';
 
 part 'transactions_controller.g.dart';
 
@@ -24,12 +27,24 @@ class TransactionsController extends _$TransactionsController {
   List<DailyTransaction> _sorted(List<DailyTransaction> list) =>
       [...list]..sort((a, b) => b.date.compareTo(a.date));
 
+  /// How many main-currency units one unit of [currency] is worth right now,
+  /// frozen on the row so past spending doesn't move with the live rate.
+  /// Null for the main currency itself or when no rate is known.
+  double? _rateAtCharge(Currency? currency) {
+    final settings = ref.read(settingsControllerProvider).value;
+    if (settings == null || currency == null || currency == settings.currency) {
+      return null;
+    }
+    return settings.rateFor(currency);
+  }
+
   Future<void> addTransaction({
     required double amount,
     required TransactionType type,
     required String category,
     required DateTime date,
     String note = '',
+    Currency? currency,
   }) async {
     final db = await ref.read(transactionsDbProvider.future);
     final tx = DailyTransaction(
@@ -39,6 +54,8 @@ class TransactionsController extends _$TransactionsController {
       category: category,
       date: date,
       note: note.trim(),
+      currency: currency,
+      fxRateAtCharge: _rateAtCharge(currency),
     );
     await db.insert(tx);
     final current = state.value ?? const <DailyTransaction>[];
@@ -47,12 +64,18 @@ class TransactionsController extends _$TransactionsController {
 
   Future<void> updateTransaction(DailyTransaction updated) async {
     final db = await ref.read(transactionsDbProvider.future);
-    await db.update(updated);
     final current = state.value ?? const <DailyTransaction>[];
+    final previous = current.where((t) => t.id == updated.id).firstOrNull;
+    // A changed currency needs a fresh rate; an unchanged one keeps the
+    // frozen value so history doesn't drift.
+    final tx = previous != null && previous.currency != updated.currency
+        ? updated.withRateAtCharge(_rateAtCharge(updated.currency))
+        : updated;
+    await db.update(tx);
     state = AsyncData(
       _sorted([
         for (final item in current)
-          if (item.id == updated.id) updated else item,
+          if (item.id == tx.id) tx else item,
       ]),
     );
   }

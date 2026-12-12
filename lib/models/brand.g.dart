@@ -6,6 +6,21 @@ part of 'brand.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
+_BrandTier _$BrandTierFromJson(Map<String, dynamic> json) => _BrandTier(
+  label: json['label'] as String,
+  amount: (json['amount'] as num).toDouble(),
+  currency: json['currency'] as String?,
+  frequency: json['frequency'] as String?,
+);
+
+Map<String, dynamic> _$BrandTierToJson(_BrandTier instance) =>
+    <String, dynamic>{
+      'label': instance.label,
+      'amount': instance.amount,
+      'currency': instance.currency,
+      'frequency': instance.frequency,
+    };
+
 _Brand _$BrandFromJson(Map<String, dynamic> json) => _Brand(
   text: json['text'] as String,
   logo: json['logo'] as String?,
@@ -22,6 +37,9 @@ _Brand _$BrandFromJson(Map<String, dynamic> json) => _Brand(
       ?.map((e) => e as String)
       .toList(),
   manageUrl: json['manageUrl'] as String?,
+  tiers: (json['tiers'] as List<dynamic>?)
+      ?.map((e) => BrandTier.fromJson(e as Map<String, dynamic>))
+      .toList(),
 );
 
 Map<String, dynamic> _$BrandToJson(_Brand instance) => <String, dynamic>{
@@ -38,4 +56,5 @@ Map<String, dynamic> _$BrandToJson(_Brand instance) => <String, dynamic>{
   'accentColor': instance.accentColor,
   'aliases': instance.aliases,
   'manageUrl': instance.manageUrl,
+  'tiers': instance.tiers,
 };
