@@ -32,12 +32,12 @@ class _MenubarState extends ConsumerState<SidebarMenu> {
     _pkg = PackageInfo.fromPlatform();
   }
 
-  final Uri _url = Uri.parse('https://github.com/DevOpen-io/Subs-Tracker-App');
+  final Uri _url = Uri.parse('https://github.com/HHH-SABER/Cadenza');
   final Uri _privacyPolicyUrl = Uri.parse(
-    'https://github.com/DevOpen-io/Subs-Tracker-App/blob/main/docs/privacy-policy.md',
+    'https://github.com/HHH-SABER/Cadenza/blob/main/docs/privacy-policy.md',
   );
   final Uri _termsUrl = Uri.parse(
-    'https://github.com/DevOpen-io/Subs-Tracker-App/blob/main/docs/terms-and-conditions.md',
+    'https://github.com/HHH-SABER/Cadenza/blob/main/docs/terms-and-conditions.md',
   );
 
   Future<void> _launchUrl() async {

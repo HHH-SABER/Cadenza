@@ -1,9 +1,9 @@
 # Terms & Conditions for Cadenza
 
 Effective date: March 15, 2026
-Last updated: March 15, 2026
+Last updated: December 12, 2026
 
-These Terms & Conditions ("Terms") govern your use of the Cadenza mobile application ("App") provided by DevOpen ("Service Provider", "we", "us", or "our").
+These Terms & Conditions ("Terms") govern your use of the Cadenza mobile application ("App") provided by the Cadenza project maintainers ("Service Provider", "we", "us", or "our").
 
 By downloading, accessing, or using the App, you agree to these Terms.
 
@@ -50,7 +50,7 @@ The App is provided on an "AS IS" and "AS AVAILABLE" basis, without warranties o
 
 ## 7) Limitation of Liability
 
-To the maximum extent permitted by law, DevOpen is not liable for indirect, incidental, special, consequential, or punitive damages, or loss of data/profits resulting from your use of the App.
+To the maximum extent permitted by law, the Service Provider is not liable for indirect, incidental, special, consequential, or punitive damages, or loss of data/profits resulting from your use of the App.
 
 ## 8) Updates and Changes
 
@@ -63,9 +63,9 @@ We may suspend or end access to App distribution or support at any time. You may
 ## 10) Contact
 
 If you have questions about these Terms, contact:
-- DevOpen
-- info@devopen.io
+- Cadenza project maintainers
+- https://github.com/HHH-SABER/Cadenza/issues
 
 ## 11) Entire Agreement
 
-These Terms, together with the Privacy Policy, form the agreement between you and DevOpen regarding use of the App.
+These Terms, together with the Privacy Policy, form the agreement between you and the Service Provider regarding use of the App.

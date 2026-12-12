@@ -1,7 +1,7 @@
 # Privacy Policy for Cadenza
 
 Effective date: March 15, 2026
-Last updated: March 15, 2026
+Last updated: December 12, 2026
 
 This Privacy Policy explains how Cadenza ("the App") processes information when you use the app.
 
@@ -10,11 +10,11 @@ Cadenza is designed as a local-first subscription tracker. Most data is stored o
 ## 1) Data Controller and Contact
 
 Data controller:
-- Legal entity/name: **DevOpen**
-- Contact email: **info@devopen.io**
+- Legal entity/name: **Cadenza project maintainers**
+- Contact: **https://github.com/HHH-SABER/Cadenza/issues**
 - Mailing address: **Not publicly listed**
 
-If you have privacy questions or requests, contact us at the email above.
+If you have privacy questions or requests, contact us through the link above.
 
 ## 2) Information We Process
 
@@ -84,7 +84,7 @@ We use reasonable measures appropriate to a local-first mobile app. No method of
 
 Depending on your location, you may have rights including access, correction, deletion, portability, objection/restriction, and withdrawal of consent.
 
-To exercise rights, contact us at: **info@devopen.io**
+To exercise rights, contact us at: **https://github.com/HHH-SABER/Cadenza/issues**
 
 Because most app data is stored locally, many actions (view, edit, delete) can be performed directly in the app/device.
 
@@ -111,7 +111,7 @@ For California residents, this section supplements the rest of this Privacy Poli
 
 ### Your California rights
 You may request to know, delete, or correct personal information (as applicable) and exercise non-discrimination rights by contacting:
-- **info@devopen.io**
+- **https://github.com/HHH-SABER/Cadenza/issues**
 
 ## 11) Children’s Privacy
 
@@ -133,6 +133,6 @@ We may update this Privacy Policy from time to time. Updates will be posted at t
 ## 14) Contact
 
 For privacy requests or questions:
-- **DevOpen**
-- **info@devopen.io**
+- **Cadenza project maintainers**
+- **https://github.com/HHH-SABER/Cadenza/issues**
 - **Not publicly listed**
