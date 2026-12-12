@@ -1,26 +1,50 @@
+import '../models/categories.dart';
+import '../models/currency.dart';
 import '../models/sub_slice.dart';
 
-/// Search text plus status filter for the home list. An empty [statuses]
-/// means every status.
+/// Search text plus status and ecosystem filter for the home list.
 class SubFilter {
-  const SubFilter({this.query = '', this.statuses = const {}});
+  const SubFilter({
+    this.query = '',
+    this.statuses = const {},
+    this.ecosystems = const {},
+  });
 
   final String query;
   final Set<SubStatus> statuses;
+  final Set<SubEcosystem> ecosystems;
 
-  bool get isActive => query.trim().isNotEmpty || statuses.isNotEmpty;
+  bool get isActive =>
+      query.trim().isNotEmpty || statuses.isNotEmpty || ecosystems.isNotEmpty;
 
-  SubFilter copyWith({String? query, Set<SubStatus>? statuses}) => SubFilter(
+  SubFilter copyWith({
+    String? query,
+    Set<SubStatus>? statuses,
+    Set<SubEcosystem>? ecosystems,
+  }) => SubFilter(
     query: query ?? this.query,
     statuses: statuses ?? this.statuses,
+    ecosystems: ecosystems ?? this.ecosystems,
   );
 
-  List<SubSlice> apply(List<SubSlice> subs) {
+  List<SubSlice> apply(
+    List<SubSlice> subs, {
+    Currency? defaultCurrency,
+  }) {
     final q = _fold(query.trim());
     return [
       for (final s in subs)
         if ((statuses.isEmpty || statuses.contains(s.status)) &&
+            (ecosystems.isEmpty ||
+                ecosystems.contains(
+                  classifySubEcosystem(
+                    country: s.brand?.country,
+                    category: s.category ?? s.brand?.category,
+                    billingCurrency: s.currency ?? defaultCurrency,
+                  ),
+                )) &&
             (q.isEmpty ||
+                (s.brand?.matchesQuery(query) ?? false) ||
                 [
                   s.name,
                   s.category,

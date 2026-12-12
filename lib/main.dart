@@ -1,7 +1,14 @@
+import 'dart:io';
+import 'dart:ui';
+
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite_common_ffi/sqflite_common_ffi.dart';
 
 import 'config/router_config.dart';
 import 'providers/settings_controller.dart';
@@ -11,20 +18,44 @@ import 'widgets/app_lock_gate.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb && (Platform.isWindows || Platform.isLinux)) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    final supportDir = await getApplicationSupportDirectory();
+    final dbDir = Directory(p.join(supportDir.path, 'databases'));
+    if (!dbDir.existsSync()) {
+      dbDir.createSync(recursive: true);
+    }
+    await databaseFactory.setDatabasesPath(dbDir.path);
+  }
   await EasyLocalization.ensureInitialized();
   await LocalNotificationService.instance.init();
-  await HomeWidget.setAppGroupId('group.io.devopen.subzilla');
+  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+    await HomeWidget.setAppGroupId('group.io.devopen.subzilla');
+  }
 
   runApp(
     ProviderScope(
       child: EasyLocalization(
-        supportedLocales: const [Locale('en'), Locale('tr')],
+        supportedLocales: const [Locale('en'), Locale('tr'), Locale('zh')],
         path: 'assets/translations',
         fallbackLocale: const Locale('en'),
         child: const MyApp(),
       ),
     ),
   );
+}
+
+class _AppScrollBehavior extends MaterialScrollBehavior {
+  const _AppScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+  };
 }
 
 class MyApp extends ConsumerWidget {
@@ -45,6 +76,7 @@ class MyApp extends ConsumerWidget {
     return MaterialApp.router(
       routerConfig: router,
       title: 'Subara',
+      scrollBehavior: const _AppScrollBehavior(),
       localizationsDelegates: context.localizationDelegates,
       supportedLocales: context.supportedLocales,
       locale: context.locale,

@@ -27,7 +27,7 @@ class OnboardingScreen extends HookConsumerWidget {
   // Card heights measured from Container padding (9×2) + Row content (~36px) = ~54px.
   static const _pageDotsH = 40.0;
   static const _introFixedH = 95.0;
-  static const _csFixedH = 230.0;
+  static const _csFixedH = 286.0;
   static const _card0W = 162.0;
   static const _card1W = 178.0;
   static const _cardH = 54.0;
@@ -138,16 +138,24 @@ class OnboardingScreen extends HookConsumerWidget {
                                 onRestore: restoreBackup,
                                 pageOffset: pageOffset,
                               ),
-                              ColorSchemePage(pageOffset: pageOffset),
+                              ColorSchemePage(
+                                pageOffset: pageOffset,
+                                onNext: goToNextPage,
+                              ),
                               PopularSubsPage(pageOffset: pageOffset),
                             ],
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           child: PageDots(
                             count: totalPages,
                             currentIndex: currentPage.value,
+                            onDotTap: (index) => pageController.animateToPage(
+                              index,
+                              duration: const Duration(milliseconds: 350),
+                              curve: Curves.easeInOut,
+                            ),
                           ),
                         ),
                       ],

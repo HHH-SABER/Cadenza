@@ -3,19 +3,28 @@
     "text": "Netflix",
     "icon": "netflix",
     "category": "Streaming",
-    "country": "US"
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#E50914",
+    "aliases": ["奈飞", "网飞", "Netflix"]
   },
   {
     "text": "Spotify",
     "icon": "spotify",
     "category": "Music",
-    "country": "SE"
+    "country": "SE",
+    "defaultCurrency": "USD",
+    "accentColor": "#1DB954",
+    "aliases": ["声田", "Spotify"]
   },
   {
     "text": "YouTube Premium",
     "icon": "youtube",
     "category": "Streaming",
-    "country": "US"
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#FF0000",
+    "aliases": ["油管", "YouTube", "YT"]
   },
   {
     "text": "Disney+",
@@ -51,13 +60,19 @@
     "text": "iCloud+",
     "icon": "icloud",
     "category": "Cloud",
-    "country": "US"
+    "country": "US",
+    "defaultCurrency": "CNY",
+    "accentColor": "#3693F3",
+    "aliases": ["苹果云", "iCloud", "苹果存储"]
   },
   {
     "text": "Google One",
     "icon": "google",
     "category": "Cloud",
-    "country": "US"
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#4285F4",
+    "aliases": ["谷歌云", "Google One", "Google Drive"]
   },
   {
     "text": "Microsoft 365",
@@ -93,25 +108,37 @@
     "text": "ChatGPT Plus",
     "icon": "openai",
     "category": "AI",
-    "country": "US"
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#10A37F",
+    "aliases": ["OpenAI", "ChatGPT", "GPT", "ChatGPT Pro"]
   },
   {
     "text": "Claude Pro",
-    "icon": "anthropic",
+    "icon": "claude",
     "category": "AI",
-    "country": "US"
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#D97757",
+    "aliases": ["Anthropic", "Claude", "Claude Max", "克劳德"]
   },
   {
     "text": "GitHub Copilot",
-    "icon": "github",
-    "category": "Developer",
-    "country": "US"
+    "icon": "githubcopilot",
+    "category": "Agent",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#24292F",
+    "aliases": ["Copilot", "GitHub", "微软AI", "AI编程"]
   },
   {
     "text": "Midjourney",
     "icon": null,
     "category": "AI",
-    "country": "US"
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#1E293B",
+    "aliases": ["MJ", "AI绘画", "Midjourney"]
   },
   {
     "text": "Duolingo",
@@ -658,5 +685,460 @@
     "icon": null,
     "category": "Productivity",
     "country": "US"
+  },
+  {
+    "text": "WorkBuddy",
+    "icon": null,
+    "category": "Agent",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#0052D9",
+    "aliases": ["腾讯WorkBuddy", "CodeBuddy", "Agent", "AI编程", "综合Agent"]
+  },
+  {
+    "text": "Google Gemini",
+    "icon": "googlegemini",
+    "category": "AI",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#4285F4",
+    "aliases": ["Gemini", "Google AI", "Gemini Advanced", "Google AI Pro"]
+  },
+  {
+    "text": "Cursor Pro",
+    "icon": null,
+    "category": "Agent",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#111827",
+    "aliases": ["Cursor", "AI IDE", "编程", "Agent"]
+  },
+  {
+    "text": "Perplexity Pro",
+    "icon": "perplexity",
+    "category": "AI",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#20808D",
+    "aliases": ["Perplexity", "PPLX", "AI搜索"]
+  },
+  {
+    "text": "Windsurf",
+    "icon": null,
+    "category": "Agent",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#09B6A2",
+    "aliases": ["Codeium", "Windsurf", "AI IDE", "Agent"]
+  },
+  {
+    "text": "Manus",
+    "icon": null,
+    "category": "Agent",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#18181B",
+    "aliases": ["Manus", "通用Agent", "Agent"]
+  },
+  {
+    "text": "Dify Cloud",
+    "icon": null,
+    "category": "Agent",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#155EEF",
+    "aliases": ["Dify", "Agent", "工作流"]
+  },
+  {
+    "text": "Poe",
+    "icon": "poe",
+    "category": "AI",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#5B46E8",
+    "aliases": ["Poe", "Quora AI"]
+  },
+  {
+    "text": "Grok / SuperGrok",
+    "icon": null,
+    "category": "AI",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#0F172A",
+    "aliases": ["Grok", "xAI", "SuperGrok"]
+  },
+  {
+    "text": "OpenRouter",
+    "icon": null,
+    "category": "AI",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#6467F2",
+    "aliases": ["OpenRouter", "AI API", "模型路由"]
+  },
+  {
+    "text": "Qoder",
+    "icon": null,
+    "category": "Agent",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#6366F1",
+    "aliases": ["阿里Qoder", "Qoder", "Agent", "AI编程"]
+  },
+  {
+    "text": "DeepSeek",
+    "icon": null,
+    "category": "AI",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#4D6BFE",
+    "aliases": ["深度求索", "DeepSeek", "DS", "DeepSeek API"]
+  },
+  {
+    "text": "Kimi",
+    "icon": null,
+    "category": "AI",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#18181B",
+    "aliases": ["月之暗面", "Moonshot", "Kimi"]
+  },
+  {
+    "text": "豆包 (Doubao)",
+    "icon": null,
+    "category": "AI",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#2563EB",
+    "aliases": ["豆包", "Doubao", "字节AI", "火山引擎"]
+  },
+  {
+    "text": "扣子 Coze",
+    "icon": null,
+    "category": "Agent",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#4F46E5",
+    "aliases": ["Coze", "扣子", "Agent", "智能体"]
+  },
+  {
+    "text": "通义千问 (Qwen)",
+    "icon": null,
+    "category": "AI",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#615CED",
+    "aliases": ["通义", "千问", "Qwen", "阿里云AI"]
+  },
+  {
+    "text": "智谱清言 (GLM)",
+    "icon": null,
+    "category": "AI",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#3B82F6",
+    "aliases": ["智谱", "GLM", "ChatGLM", "AutoGLM"]
+  },
+  {
+    "text": "QQ音乐",
+    "icon": "qq",
+    "category": "Music",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#31C27C",
+    "aliases": ["QQ音乐", "绿钻", "超级会员", "qqmusic", "腾讯音乐"]
+  },
+  {
+    "text": "网易云音乐",
+    "icon": "neteasecloudmusic",
+    "category": "Music",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#C20C0C",
+    "aliases": ["网易云", "网易云音乐", "黑胶VIP", "云村", "netease"]
+  },
+  {
+    "text": "百度云盘 (百度网盘)",
+    "icon": "baidu",
+    "category": "Cloud",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#06A7FF",
+    "aliases": ["百度云盘", "百度网盘", "百度云", "SVIP", "baidu"]
+  },
+  {
+    "text": "每月运营商话费",
+    "icon": null,
+    "category": "Telecom",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#0EA5E9",
+    "aliases": ["话费", "手机话费", "运营商", "月租", "套餐", "mobile"]
+  },
+  {
+    "text": "中国移动话费",
+    "icon": null,
+    "category": "Telecom",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#0085D0",
+    "aliases": ["中国移动", "移动话费", "话费", "CMCC"]
+  },
+  {
+    "text": "中国联通话费",
+    "icon": null,
+    "category": "Telecom",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#E60012",
+    "aliases": ["中国联通", "联通话费", "话费", "Unicom"]
+  },
+  {
+    "text": "中国电信话费",
+    "icon": null,
+    "category": "Telecom",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#005BAC",
+    "aliases": ["中国电信", "电信话费", "话费", "Telecom"]
+  },
+  {
+    "text": "中国广电话费",
+    "icon": null,
+    "category": "Telecom",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#D9232E",
+    "aliases": ["中国广电", "广电话费", "话费"]
+  },
+  {
+    "text": "宽带月费",
+    "icon": null,
+    "category": "Telecom",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#0284C7",
+    "aliases": ["宽带", "网费", "光纤", "家庭宽带"]
+  },
+  {
+    "text": "哔哩哔哩大会员",
+    "icon": "bilibili",
+    "category": "Streaming",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#FB7299",
+    "aliases": ["B站", "b站", "bilibili", "大会员", "哔哩哔哩"]
+  },
+  {
+    "text": "腾讯视频 VIP",
+    "icon": null,
+    "category": "Streaming",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#FF6A00",
+    "aliases": ["腾讯视频", "SVIP", "tencent video"]
+  },
+  {
+    "text": "爱奇艺 VIP",
+    "icon": null,
+    "category": "Streaming",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#00BE06",
+    "aliases": ["爱奇艺", "iqiyi", "黄金会员"]
+  },
+  {
+    "text": "优酷 VIP",
+    "icon": null,
+    "category": "Streaming",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#00A0E9",
+    "aliases": ["优酷", "youku", "酷喵"]
+  },
+  {
+    "text": "夸克网盘",
+    "icon": null,
+    "category": "Cloud",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#2962FF",
+    "aliases": ["夸克", "夸克网盘", "quark", "网盘"]
+  },
+  {
+    "text": "阿里云盘",
+    "icon": "alibabacloud",
+    "category": "Cloud",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#637DFF",
+    "aliases": ["阿里云盘", "aliyunpan", "网盘"]
+  },
+  {
+    "text": "115网盘",
+    "icon": null,
+    "category": "Cloud",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#2777F8",
+    "aliases": ["115", "115网盘"]
+  },
+  {
+    "text": "WPS 超级会员",
+    "icon": null,
+    "category": "Productivity",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#D93025",
+    "aliases": ["WPS", "金山办公", "WPS会员"]
+  },
+  {
+    "text": "微信读书",
+    "icon": "wechat",
+    "category": "Reading",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#1B88EE",
+    "aliases": ["微信读书", "weread", "付费会员"]
+  },
+  {
+    "text": "京东 PLUS",
+    "icon": null,
+    "category": "Shopping",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "defaultFrequency": "yearly",
+    "accentColor": "#E1251B",
+    "aliases": ["京东", "JD", "PLUS会员"]
+  },
+  {
+    "text": "淘宝 88VIP",
+    "icon": "taobao",
+    "category": "Shopping",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "defaultFrequency": "yearly",
+    "accentColor": "#FF5000",
+    "aliases": ["淘宝", "88VIP", "天猫", "taobao"]
+  },
+  {
+    "text": "个人 VPS 服务器",
+    "icon": null,
+    "category": "VPS & Server",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#475569",
+    "aliases": ["VPS", "个人服务器", "云服务器", "独立IP", "server"]
+  },
+  {
+    "text": "搬瓦工 (BandwagonHost)",
+    "icon": null,
+    "category": "VPS & Server",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "defaultFrequency": "yearly",
+    "accentColor": "#E53935",
+    "aliases": ["搬瓦工", "BWH", "BWG", "BandwagonHost", "VPS"]
+  },
+  {
+    "text": "Vultr",
+    "icon": "vultr",
+    "category": "VPS & Server",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#007BFC",
+    "aliases": ["Vultr", "VPS", "云服务器"]
+  },
+  {
+    "text": "DigitalOcean",
+    "icon": "digitalocean",
+    "category": "VPS & Server",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#0080FF",
+    "aliases": ["DO", "DigitalOcean", "Droplet", "VPS"]
+  },
+  {
+    "text": "Hetzner",
+    "icon": "hetzner",
+    "category": "VPS & Server",
+    "country": "DE",
+    "defaultCurrency": "EUR",
+    "accentColor": "#D50C2D",
+    "aliases": ["Hetzner", "德国VPS", "独服", "VPS"]
+  },
+  {
+    "text": "Linode (Akamai)",
+    "icon": "akamai",
+    "category": "VPS & Server",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#00A95C",
+    "aliases": ["Linode", "Akamai", "VPS"]
+  },
+  {
+    "text": "RackNerd",
+    "icon": null,
+    "category": "VPS & Server",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "defaultFrequency": "yearly",
+    "accentColor": "#1E88E5",
+    "aliases": ["RackNerd", "RN", "VPS"]
+  },
+  {
+    "text": "DMIT",
+    "icon": null,
+    "category": "VPS & Server",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#0F172A",
+    "aliases": ["DMIT", "大妈", "CN2", "VPS"]
+  },
+  {
+    "text": "CloudCone",
+    "icon": null,
+    "category": "VPS & Server",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "defaultFrequency": "yearly",
+    "accentColor": "#0EA5E9",
+    "aliases": ["CloudCone", "CC", "VPS"]
+  },
+  {
+    "text": "阿里云 ECS / 轻量",
+    "icon": "alibabacloud",
+    "category": "VPS & Server",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#FF6A00",
+    "aliases": ["阿里云", "ECS", "轻量应用服务器", "VPS"]
+  },
+  {
+    "text": "腾讯云轻量服务器",
+    "icon": null,
+    "category": "VPS & Server",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#006EFF",
+    "aliases": ["腾讯云", "Lighthouse", "轻量服务器", "CVM", "VPS"]
+  },
+  {
+    "text": "华为云服务器",
+    "icon": "huawei",
+    "category": "VPS & Server",
+    "country": "CN",
+    "defaultCurrency": "CNY",
+    "accentColor": "#CF0A2C",
+    "aliases": ["华为云", "HECS", "ECS", "VPS"]
+  },
+  {
+    "text": "Cloudflare",
+    "icon": "cloudflare",
+    "category": "VPS & Server",
+    "country": "US",
+    "defaultCurrency": "USD",
+    "accentColor": "#F38020",
+    "aliases": ["CF", "Cloudflare", "CDN", "域名", "Workers"]
   }
 ]

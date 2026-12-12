@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0+77] - 2026-12-11
+
+* **Feat (Ecosystem):** Expanded built-in brand catalog with mainstream AI & Agent platforms (WorkBuddy, ChatGPT Plus, Claude Pro, Google Gemini, Cursor Pro, DeepSeek, Kimi, Doubao, Coze, Manus, etc.), high-frequency Chinese local services (QQ Music, NetEase Cloud Music, Baidu Netdisk, monthly telecom bills, Bilibili, etc.), and personal VPS providers (BandwagonHost, Vultr, DigitalOcean, Hetzner, Aliyun/Tencent Cloud, etc.), with bilingual alias search and auto-merge for existing users.
+* **Feat (Multi-Currency & Live FX):** Added HKD, TWD, SGD, KRW and JPY symbol disambiguation (`JP¥`), automatic key-free live exchange-rate fetching with multi-source fallback, real-time foreign currency conversion preview during entry, dual-layer amount display, and free switching between billing currency and display currency.
+* **Feat (Analytics & Reminders):** Added ecosystem distribution (Domestic vs Global AI & VPS vs Other Global), billing currency exposure analysis, category-level aggregation, and 7-day urgent renewal detail chips on Home.
+* **Feat (Localization & Desktop):** Added Simplified Chinese (`zh`) localization, Windows desktop SQLite FFI support, Nutstore WebDAV cloud sync, and daily transaction ledger.
+* **License:** Relicensed derivative distribution under GNU GPL v3.0 (with upstream MIT attribution retained in `NOTICE`).
+
 ## [1.2.0+76] - 2026-12-06
 
 * **Feat:** Subara Wrapped: a year in review of your subscription spending (Dec 1 – Jan 31). Story slides for total spend, top subscriptions, top category, priciest month, new subscriptions, price hikes, cancellations and savings, and your subscription personality, ending with a shareable image. Amounts on the image are hidden unless you turn them on.

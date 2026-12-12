@@ -21,12 +21,14 @@ class RootLayout extends ConsumerWidget {
 
     // Determine current tab index
     var selectedIndex = 0;
-    if (currentPath == Routes.calendar.route) {
+    if (currentPath == Routes.transactions.route) {
       selectedIndex = 1;
-    } else if (currentPath == Routes.analytics.route) {
+    } else if (currentPath == Routes.calendar.route) {
       selectedIndex = 2;
-    } else if (currentPath == Routes.settings.route) {
+    } else if (currentPath == Routes.analytics.route) {
       selectedIndex = 3;
+    } else if (currentPath == Routes.settings.route) {
+      selectedIndex = 4;
     }
 
     return Scaffold(
@@ -43,10 +45,12 @@ class RootLayout extends ConsumerWidget {
             case 0:
               context.go(Routes.home.route);
             case 1:
-              context.go(Routes.calendar.route);
+              context.go(Routes.transactions.route);
             case 2:
-              context.go(Routes.analytics.route);
+              context.go(Routes.calendar.route);
             case 3:
+              context.go(Routes.analytics.route);
+            case 4:
               context.go(Routes.settings.route);
           }
         },

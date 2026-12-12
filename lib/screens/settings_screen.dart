@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
@@ -11,16 +12,20 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../models/money.dart';
 import '../models/settings_view_model.dart';
 import '../providers/app_lock.dart';
+import '../providers/exchange_rate_provider.dart';
 import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
+import '../providers/webdav_sync_provider.dart';
 import '../services/app_icon_service.dart';
 import '../services/live_activity_service.dart';
 import '../utils/app_theme.dart';
 import '../utils/notification_service.dart';
 import '../widgets/app_icon_picker.dart';
 import '../widgets/color_scheme_picker.dart';
+import '../widgets/display_currency_sheet.dart';
 import '../widgets/exchange_rate_dialog.dart';
 import '../widgets/sub_zilla_app_bar.dart';
+import '../widgets/webdav_sync_sheet.dart';
 
 class SettingsScreen extends HookConsumerWidget {
   const SettingsScreen({super.key});
@@ -93,8 +98,14 @@ class SettingsScreen extends HookConsumerWidget {
               _SettingsTile(
                 title: 'settings.currency_unit'.tr(),
                 subtitle:
-                    '${settings.currency.label} (${settings.currency.symbol})',
+                    '${settings.currency.label} (${settings.currency.displaySymbol})',
                 onTap: () => _showCurrencyBottomSheet(context, settings, ref),
+              ),
+              _SettingsTile(
+                title: 'currency.display_currency_title'.tr(),
+                subtitle:
+                    '${settings.effectiveDisplayCurrency.label} (${settings.effectiveDisplayCurrency.displaySymbol})',
+                onTap: () => showDisplayCurrencySheet(context, ref, settings),
               ),
               _SettingsTile(
                 title: 'settings.exchange_rates'.tr(),
@@ -121,9 +132,11 @@ class SettingsScreen extends HookConsumerWidget {
             children: [
               _SettingsTile(
                 title: 'settings.language'.tr(),
-                subtitle: context.locale.languageCode == 'en'
-                    ? 'English'
-                    : 'Türkçe',
+                subtitle: switch (context.locale.languageCode) {
+                  'en' => 'English',
+                  'zh' => '简体中文',
+                  _ => 'Türkçe',
+                },
                 onTap: () => _showLanguageBottomSheet(context),
               ),
             ],
@@ -139,11 +152,18 @@ class SettingsScreen extends HookConsumerWidget {
             children: [
               _SettingsTile(
                 title: 'settings.reminder_time'.tr(),
-                subtitle: _reminderTime(settings).format(context),
+                subtitle: !kIsWeb && !(Platform.isAndroid || Platform.isIOS)
+                    ? '${_reminderTime(settings).format(context)} · ${'settings.desktop_reminder_title'.tr()}'
+                    : _reminderTime(settings).format(context),
                 onTap: () => _pickReminderTime(context, settings, ref),
               ),
               const _ExactRemindersTile(),
             ],
+          ),
+          const SizedBox(height: 24),
+          _SettingsSection(
+            title: 'webdav.section_title'.tr(),
+            children: const [_WebDavSyncTile()],
           ),
           const SizedBox(height: 24),
           // About Section
@@ -359,6 +379,11 @@ class SettingsScreen extends HookConsumerWidget {
                 isSelected: context.locale.languageCode == 'tr',
                 onTap: () => _changeLanguage(context, const Locale('tr')),
               ),
+              LanguageOption(
+                label: '简体中文',
+                isSelected: context.locale.languageCode == 'zh',
+                onTap: () => _changeLanguage(context, const Locale('zh')),
+              ),
               const SizedBox(height: 16),
             ],
           ),
@@ -402,7 +427,7 @@ void _showExchangeRatesSheet(BuildContext context) {
   );
 }
 
-/// Every non-main currency with its user-entered rate; tap to edit.
+/// Every non-main currency with live auto-refresh toggle and manual override.
 class _ExchangeRatesSheet extends ConsumerWidget {
   const _ExchangeRatesSheet();
 
@@ -410,38 +435,95 @@ class _ExchangeRatesSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsControllerProvider).value;
     if (settings == null) return const SizedBox.shrink();
+    final rateSync = ref.watch(exchangeRateSyncProvider);
     final theme = Theme.of(context);
     final others = Currency.values
         .where((c) => c != settings.currency)
         .toList();
+    final updatedLabel = settings.exchangeRatesUpdatedAt == null
+        ? 'settings.exchange_rates_hint'.tr()
+        : 'rates.updated_with_source'.tr(
+            args: [
+              DateFormat.yMd().add_Hm().format(
+                settings.exchangeRatesUpdatedAt!.toLocal(),
+              ),
+              settings.exchangeRatesSource ?? 'Live',
+            ],
+          );
+
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.78,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-              child: Text(
-                'settings.exchange_rates'.tr(),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+              padding: const EdgeInsets.fromLTRB(20, 20, 12, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'settings.exchange_rates'.tr(),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: rateSync.isRefreshing
+                        ? null
+                        : () => ref
+                              .read(exchangeRateSyncProvider.notifier)
+                              .refresh(force: true),
+                    icon: rateSync.isRefreshing
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.sync_rounded, size: 16),
+                    label: Text(
+                      rateSync.isRefreshing
+                          ? 'rates.fetching'.tr()
+                          : 'rates.refresh_now'.tr(),
+                    ),
+                  ),
+                ],
               ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Text(
-                'settings.exchange_rates_hint'.tr(),
+                updatedLabel,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            SwitchListTile.adaptive(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              dense: true,
+              title: Text('rates.auto_fetch_title'.tr()),
+              subtitle: Text('rates.auto_fetch_desc'.tr()),
+              value: settings.autoFetchExchangeRates,
+              onChanged: (v) => ref
+                  .read(settingsControllerProvider.notifier)
+                  .setAutoFetchExchangeRates(enabled: v),
+            ),
+            if (rateSync.lastError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  'rates.fetch_failed'.tr(),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ),
+            const Divider(height: 1),
             Flexible(
               child: ListView.builder(
                 itemCount: others.length,
@@ -819,6 +901,31 @@ class _SettingsTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _WebDavSyncTile extends ConsumerWidget {
+  const _WebDavSyncTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final config = ref.watch(webDavConfigControllerProvider).value;
+    final subtitle = config == null || !config.isConfigured
+        ? 'webdav.not_configured'.tr()
+        : config.lastSyncAt == null
+        ? 'webdav.never_synced'.tr()
+        : 'webdav.last_sync'.tr(
+            args: [
+              DateFormat.yMd(
+                context.locale.toString(),
+              ).add_Hm().format(config.lastSyncAt!),
+            ],
+          );
+    return _SettingsTile(
+      title: 'webdav.title'.tr(),
+      subtitle: subtitle,
+      onTap: () => showWebDavSyncSheet(context),
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/money.dart';
+import '../providers/exchange_rate_provider.dart';
 import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
 import '../providers/wrapped_provider.dart';
@@ -51,6 +52,9 @@ class _AppStartupState extends ConsumerState<AppStartup>
         if (!_liveActivityStarted) {
           _liveActivityStarted = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (settings.autoFetchExchangeRates) {
+              unawaited(ref.read(exchangeRateSyncProvider.notifier).refresh());
+            }
             final subsAsync = ref.read(subsControllerProvider);
             subsAsync.whenData((subs) {
               unawaited(

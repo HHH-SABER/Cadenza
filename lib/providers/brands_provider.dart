@@ -20,6 +20,21 @@ Future<JsonSqFliteStorage> brandsStorage(Ref ref) async {
   return storage;
 }
 
+/// Merges bundled [bundled] brands with [cached] user brands.
+/// Bundled items are placed in canonical asset order with refreshed metadata,
+/// while any extra custom/legacy brands only present in [cached] are preserved.
+List<Brand> mergeBrands(List<Brand> cached, List<Brand> bundled) {
+  if (cached.isEmpty) return bundled;
+  final bundledKeys = {
+    for (final b in bundled) b.text.trim().toLowerCase(),
+  };
+  final extras = [
+    for (final c in cached)
+      if (!bundledKeys.contains(c.text.trim().toLowerCase())) c,
+  ];
+  return [...bundled, ...extras];
+}
+
 @Riverpod(keepAlive: true)
 @JsonPersist()
 class Brands extends _$Brands {
@@ -32,13 +47,15 @@ class Brands extends _$Brands {
         destroyKey: 'v3',
       ),
     ).future;
-    if (state.value != null) {
-      return state.value!;
-    }
     final jsonString = await rootBundle.loadString('assets/brands.json');
     final jsonData = jsonDecode(jsonString) as List<dynamic>;
-    return jsonData
+    final bundled = jsonData
         .map((e) => Brand.fromJson(e as Map<String, dynamic>))
         .toList();
+    final cached = state.value;
+    if (cached != null && cached.isNotEmpty) {
+      return mergeBrands(cached, bundled);
+    }
+    return bundled;
   }
 }

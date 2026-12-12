@@ -4,26 +4,66 @@ import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../models/brand.dart';
+import '../models/categories.dart';
 import '../models/money.dart';
 import '../models/settings_view_model.dart';
 import '../models/sub_slice.dart';
 import '../providers/brands_provider.dart';
+import '../providers/exchange_rate_provider.dart';
 import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
 import '../utils/billing_labels.dart';
+import '../utils/brand_utils.dart';
 import '../utils/color_palette.dart';
 import 'brand_logo.dart';
 import 'exchange_rate_dialog.dart';
+import 'live_conversion_banner.dart';
 import 'status_picker.dart';
 
-const _kPopularBrandNames = [
-  'Netflix',
-  'Spotify',
-  'Amazon Prime',
-  'YouTube Premium',
-  'ChatGPT Plus',
-  'Duolingo',
-];
+enum _PresetTab { popular, aiAgent, domestic, vps, media }
+
+const _kTabBrandNames = <_PresetTab, List<String>>{
+  _PresetTab.popular: [
+    'WorkBuddy',
+    'ChatGPT Plus',
+    'QQ音乐',
+    '网易云音乐',
+    '百度云盘 (百度网盘)',
+    '每月运营商话费',
+  ],
+  _PresetTab.aiAgent: [
+    'WorkBuddy',
+    'ChatGPT Plus',
+    'Claude Pro',
+    'Google Gemini',
+    'Cursor Pro',
+    'DeepSeek',
+  ],
+  _PresetTab.domestic: [
+    'QQ音乐',
+    '网易云音乐',
+    '百度云盘 (百度网盘)',
+    '每月运营商话费',
+    '哔哩哔哩大会员',
+    '腾讯视频 VIP',
+  ],
+  _PresetTab.vps: [
+    '个人 VPS 服务器',
+    '搬瓦工 (BandwagonHost)',
+    'Vultr',
+    'DigitalOcean',
+    'Hetzner',
+    '阿里云 ECS / 轻量',
+  ],
+  _PresetTab.media: [
+    'Netflix',
+    'Spotify',
+    'YouTube Premium',
+    'Apple One',
+    'iCloud+',
+    'Notion',
+  ],
+};
 
 class AddSubsSheet extends HookConsumerWidget {
   const AddSubsSheet({super.key});
@@ -37,6 +77,8 @@ class AddSubsSheet extends HookConsumerWidget {
     final noteCtrl = useTextEditingController();
     final brandFocusNode = useFocusNode();
     final theme = Theme.of(context);
+    final presetTab = useState(_PresetTab.popular);
+    useListenable(amountCtrl);
 
     final draftSlice = useState<SubSlice>(
       SubSlice(
@@ -49,15 +91,54 @@ class AddSubsSheet extends HookConsumerWidget {
 
     final settingsAsync = ref.watch(settingsControllerProvider);
     final settings = settingsAsync.asData?.value;
-    final currencySymbol = settings == null
-        ? r'$'
-        : settings.currencyOf(draftSlice.value).symbol;
+    final rateSync = ref.watch(exchangeRateSyncProvider);
+    final previewCurrencyState = useState<Currency?>(null);
+    final billingCurrency = settings == null
+        ? Currency.usd
+        : settings.currencyOf(draftSlice.value);
+    final currencySymbol = billingCurrency.displaySymbol;
+    final previewCurrency =
+        previewCurrencyState.value ??
+        (settings == null
+            ? Currency.cny
+            : (billingCurrency == Currency.cny
+                  ? settings.effectiveDisplayCurrency
+                  : (settings.displayCurrency ??
+                        (settings.currency == billingCurrency
+                            ? Currency.cny
+                            : settings.currency))));
 
     void selectBrand(Brand brand) {
+      final accent = brand.brandAccentColor;
+      final defaultCurr = Currency.fromCode(brand.defaultCurrency);
+      final pickedCurrency = settings == null
+          ? null
+          : (defaultCurr == null || defaultCurr == settings.currency
+                ? null
+                : defaultCurr);
+      final defaultFreq = switch (brand.defaultFrequency) {
+        'daily' => Frequency.daily,
+        'weekly' => Frequency.weekly,
+        'yearly' => Frequency.yearly,
+        _ => Frequency.monthly,
+      };
       draftSlice.value = draftSlice.value.copyWith(
         brand: brand,
         name: brand.text,
+        category: brand.category ?? draftSlice.value.category,
+        color: accent?.toARGB32() ?? draftSlice.value.color,
+        currency: pickedCurrency,
+        frequency: defaultFreq,
+        remindDaysBefore: defaultFreq == Frequency.yearly ? 7 : 1,
+        manageUrl: brand.manageUrl ?? draftSlice.value.manageUrl,
       );
+      if (pickedCurrency != null &&
+          settings != null &&
+          !settings.hasRate(pickedCurrency)) {
+        ref
+            .read(exchangeRateSyncProvider.notifier)
+            .refresh(requiredCurrency: pickedCurrency);
+      }
       nameCtrl.text = brand.text;
       searchCtrl.value = TextEditingValue(
         text: brand.text,
@@ -110,13 +191,14 @@ class AddSubsSheet extends HookConsumerWidget {
     }
 
     Widget buildSheetContent(List<Brand> allBrands) {
-      final popularBrands =
-          allBrands.where((b) => _kPopularBrandNames.contains(b.text)).toList()
-            ..sort(
-              (a, b) =>
-                  _kPopularBrandNames.indexOf(a.text) -
-                  _kPopularBrandNames.indexOf(b.text),
-            );
+      final tabTargets = _kTabBrandNames[presetTab.value] ?? const [];
+      final popularBrands = [
+        for (final name in tabTargets)
+          ...allBrands.where((b) => b.text == name).take(1),
+      ];
+      if (popularBrands.isEmpty) {
+        popularBrands.addAll(allBrands.take(6));
+      }
 
       void submit() {
         if (formKey.currentState!.validate()) {
@@ -222,10 +304,9 @@ class AddSubsSheet extends HookConsumerWidget {
                           if (textEditingValue.text.trim().isEmpty) {
                             return const Iterable<Brand>.empty();
                           }
-                          final query = textEditingValue.text.toLowerCase();
+                          final query = textEditingValue.text;
                           return allBrands.where(
-                            (option) =>
-                                option.text.toLowerCase().contains(query),
+                            (option) => option.matchesQuery(query),
                           );
                         },
                         onSelected: selectBrand,
@@ -319,7 +400,12 @@ class AddSubsSheet extends HookConsumerWidget {
                                           ? Text(
                                               [
                                                 if (option.category != null)
-                                                  option.category!,
+                                                  localizedCategoryLabel(
+                                                    option.category!,
+                                                  ),
+                                                if (option.defaultCurrency !=
+                                                    null)
+                                                  option.defaultCurrency!,
                                                 if (option.country != null)
                                                   option.country!,
                                               ].join(' • '),
@@ -338,14 +424,33 @@ class AddSubsSheet extends HookConsumerWidget {
                           );
                         },
                       ),
-                      const SizedBox(height: 20),
-                      // Popular label
-                      Text(
-                        'dialogs.popular'.tr(),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          letterSpacing: 0.8,
-                          fontWeight: FontWeight.w600,
+                      const SizedBox(height: 16),
+                      // Ecosystem preset tabs
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final tab in _PresetTab.values)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ChoiceChip(
+                                  label: Text(switch (tab) {
+                                    _PresetTab.popular =>
+                                      'dialogs.popular'.tr(),
+                                    _PresetTab.aiAgent =>
+                                      'ecosystem.tab_ai_agent'.tr(),
+                                    _PresetTab.domestic =>
+                                      'ecosystem.tab_domestic'.tr(),
+                                    _PresetTab.vps => 'ecosystem.tab_vps'.tr(),
+                                    _PresetTab.media =>
+                                      'ecosystem.tab_media'.tr(),
+                                  }),
+                                  selected: presetTab.value == tab,
+                                  onSelected: (_) => presetTab.value = tab,
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -492,24 +597,16 @@ class AddSubsSheet extends HookConsumerWidget {
                                                         )) {
                                                       return;
                                                     }
-                                                    final edit =
-                                                        await showExchangeRateDialog(
-                                                          context,
-                                                          from: picked,
-                                                          main:
-                                                              settings.currency,
+                                                    // Prefer live fetch silently before asking the user manually.
+                                                    await ref
+                                                        .read(
+                                                          exchangeRateSyncProvider
+                                                              .notifier,
+                                                        )
+                                                        .refresh(
+                                                          requiredCurrency:
+                                                              picked,
                                                         );
-                                                    if (edit is RateSet) {
-                                                      ref
-                                                          .read(
-                                                            settingsControllerProvider
-                                                                .notifier,
-                                                          )
-                                                          .setExchangeRate(
-                                                            picked,
-                                                            edit.rate,
-                                                          );
-                                                    }
                                                   },
                                                 ),
                                           suffixIconConstraints:
@@ -533,6 +630,54 @@ class AddSubsSheet extends HookConsumerWidget {
                                   ],
                                 ),
                               ),
+                              if (settings != null &&
+                                  billingCurrency != previewCurrency)
+                                LiveConversionBanner(
+                                  amountText: amountCtrl.text,
+                                  billingCurrency: billingCurrency,
+                                  previewCurrency: previewCurrency,
+                                  settings: settings,
+                                  isRefreshing: rateSync.isRefreshing,
+                                  onCyclePreviewCurrency: () {
+                                    previewCurrencyState.value =
+                                        nextPreviewCurrency(
+                                          current: previewCurrency,
+                                          billingCurrency: billingCurrency,
+                                          settings: settings,
+                                        );
+                                  },
+                                  onRefreshRates: () => ref
+                                      .read(exchangeRateSyncProvider.notifier)
+                                      .refresh(force: true),
+                                  onEditRate: () async {
+                                    final targetForEdit =
+                                        billingCurrency == settings.currency
+                                        ? previewCurrency
+                                        : billingCurrency;
+                                    final edit = await showExchangeRateDialog(
+                                      context,
+                                      from: targetForEdit,
+                                      main: settings.currency,
+                                      current: settings.rateFor(targetForEdit),
+                                    );
+                                    if (edit is RateSet) {
+                                      ref
+                                          .read(
+                                            settingsControllerProvider.notifier,
+                                          )
+                                          .setExchangeRate(
+                                            targetForEdit,
+                                            edit.rate,
+                                          );
+                                    } else if (edit is RateRemoved) {
+                                      ref
+                                          .read(
+                                            settingsControllerProvider.notifier,
+                                          )
+                                          .setExchangeRate(targetForEdit, null);
+                                    }
+                                  },
+                                ),
                               Divider(
                                 height: 0,
                                 indent: 16,
@@ -579,6 +724,54 @@ class AddSubsSheet extends HookConsumerWidget {
                                   ],
                                 ),
                               ),
+                              if (settings != null &&
+                                  billingCurrency != previewCurrency)
+                                LiveConversionBanner(
+                                  amountText: amountCtrl.text,
+                                  billingCurrency: billingCurrency,
+                                  previewCurrency: previewCurrency,
+                                  settings: settings,
+                                  isRefreshing: rateSync.isRefreshing,
+                                  onCyclePreviewCurrency: () {
+                                    previewCurrencyState.value =
+                                        nextPreviewCurrency(
+                                          current: previewCurrency,
+                                          billingCurrency: billingCurrency,
+                                          settings: settings,
+                                        );
+                                  },
+                                  onRefreshRates: () => ref
+                                      .read(exchangeRateSyncProvider.notifier)
+                                      .refresh(force: true),
+                                  onEditRate: () async {
+                                    final targetForEdit =
+                                        billingCurrency == settings.currency
+                                        ? previewCurrency
+                                        : billingCurrency;
+                                    final edit = await showExchangeRateDialog(
+                                      context,
+                                      from: targetForEdit,
+                                      main: settings.currency,
+                                      current: settings.rateFor(targetForEdit),
+                                    );
+                                    if (edit is RateSet) {
+                                      ref
+                                          .read(
+                                            settingsControllerProvider.notifier,
+                                          )
+                                          .setExchangeRate(
+                                            targetForEdit,
+                                            edit.rate,
+                                          );
+                                    } else if (edit is RateRemoved) {
+                                      ref
+                                          .read(
+                                            settingsControllerProvider.notifier,
+                                          )
+                                          .setExchangeRate(targetForEdit, null);
+                                    }
+                                  },
+                                ),
                               Divider(
                                 height: 0,
                                 indent: 16,
@@ -612,6 +805,54 @@ class AddSubsSheet extends HookConsumerWidget {
                                   ],
                                 ),
                               ),
+                              if (settings != null &&
+                                  billingCurrency != previewCurrency)
+                                LiveConversionBanner(
+                                  amountText: amountCtrl.text,
+                                  billingCurrency: billingCurrency,
+                                  previewCurrency: previewCurrency,
+                                  settings: settings,
+                                  isRefreshing: rateSync.isRefreshing,
+                                  onCyclePreviewCurrency: () {
+                                    previewCurrencyState.value =
+                                        nextPreviewCurrency(
+                                          current: previewCurrency,
+                                          billingCurrency: billingCurrency,
+                                          settings: settings,
+                                        );
+                                  },
+                                  onRefreshRates: () => ref
+                                      .read(exchangeRateSyncProvider.notifier)
+                                      .refresh(force: true),
+                                  onEditRate: () async {
+                                    final targetForEdit =
+                                        billingCurrency == settings.currency
+                                        ? previewCurrency
+                                        : billingCurrency;
+                                    final edit = await showExchangeRateDialog(
+                                      context,
+                                      from: targetForEdit,
+                                      main: settings.currency,
+                                      current: settings.rateFor(targetForEdit),
+                                    );
+                                    if (edit is RateSet) {
+                                      ref
+                                          .read(
+                                            settingsControllerProvider.notifier,
+                                          )
+                                          .setExchangeRate(
+                                            targetForEdit,
+                                            edit.rate,
+                                          );
+                                    } else if (edit is RateRemoved) {
+                                      ref
+                                          .read(
+                                            settingsControllerProvider.notifier,
+                                          )
+                                          .setExchangeRate(targetForEdit, null);
+                                    }
+                                  },
+                                ),
                               Divider(
                                 height: 0,
                                 indent: 16,
@@ -778,6 +1019,86 @@ class AddSubsSheet extends HookConsumerWidget {
                                   ),
                                 ),
                               ],
+                              Divider(
+                                height: 0,
+                                indent: 16,
+                                color: dividerColor,
+                              ),
+                              // Reminder lead days & auto-renew quick options
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
+                                child: Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 90,
+                                      child: Text(
+                                        'detail.reminder'.tr(),
+                                        style: labelStyle,
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: [
+                                          for (final days in [1, 3, 7])
+                                            ChoiceChip(
+                                              label: Text(
+                                                'dialogs.remind_days_chip'.tr(
+                                                  args: ['$days'],
+                                                ),
+                                              ),
+                                              selected:
+                                                  draftSlice.value.daysBefore ==
+                                                  days,
+                                              onSelected: (_) =>
+                                                  draftSlice.value = draftSlice
+                                                      .value
+                                                      .copyWith(
+                                                        remindDaysBefore: days,
+                                                        reminderMode:
+                                                            ReminderMode.both,
+                                                      ),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Divider(
+                                height: 0,
+                                indent: 16,
+                                color: dividerColor,
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 4,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'detail.auto_renew'.tr(),
+                                        style: labelStyle,
+                                      ),
+                                    ),
+                                    Switch.adaptive(
+                                      value: draftSlice.value.autoRenew,
+                                      onChanged: (v) => draftSlice.value =
+                                          draftSlice.value.copyWith(
+                                            autoRenew: v,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                               Divider(
                                 height: 0,
                                 indent: 16,

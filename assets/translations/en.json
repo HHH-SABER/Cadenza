@@ -40,7 +40,9 @@
 		"security": "Security",
 		"app_lock": "App lock",
 		"app_lock_desc": "Ask for your fingerprint, face or screen lock to open the app.",
-		"app_lock_unsupported": "Set up a screen lock on this device first."
+		"app_lock_unsupported": "Set up a screen lock on this device first.",
+		"desktop_reminder_title": "Desktop renewal alerts",
+		"desktop_reminder_desc": "On desktop, upcoming renewals within 7 days are highlighted directly on your Home summary."
 	},
 	"home": {
 		"no_subs": "Subscription Data Not Added Yet.",
@@ -85,7 +87,8 @@
 		"archive": "Archive ({})",
 		"archive_title": "Archive",
 		"archive_hint": "Cancelled subscriptions. Open one to reactivate it.",
-		"archive_saved": "saved {}"
+		"archive_saved": "saved {}",
+		"days_left": "in {}d"
 	},
 	"frequency": {
 		"daily": "Daily",
@@ -205,7 +208,8 @@
 		"note_label": "Note",
 		"status_label": "Status",
 		"trial_ends_label": "Trial ends",
-		"repeat_label": "Repeats"
+		"repeat_label": "Repeats",
+		"remind_days_chip": "{}d before"
 	},
 	"menu": {
 		"main_menu": "Main Menu",
@@ -235,6 +239,7 @@
 		"import_confirm_body": "Select a JSON backup file to import your subscriptions.",
 		"import_confirm_action": "Import",
 		"subscriptions": "Subscriptions",
+		"transactions": "Ledger",
 		"calendar": "Calendar",
 		"analytics": "Analytics",
 		"export_csv": "Export as CSV",
@@ -264,7 +269,21 @@
 		"subs_count": {
 			"one": "1 subscription",
 			"other": "{} subscriptions"
-		}
+		},
+		"fixed_subs": "Fixed Subscriptions",
+		"daily_spending": "Daily Spending",
+		"daily_income": "Daily Income",
+		"combined_total": "Combined Spending",
+		"daily_breakdown": "Daily Spending by Category",
+		"daily_count": {
+			"zero": "No entries",
+			"one": "1 entry",
+			"other": "{} entries"
+		},
+		"by_subscription": "By Sub",
+		"by_category": "By Category",
+		"ecosystem_title": "Ecosystem Breakdown",
+		"currency_exposure_title": "Billing Currency Exposure"
 	},
 	"detail": {
 		"back": "Subs",
@@ -354,7 +373,72 @@
 		"title": "Exchange rate",
 		"equals": "1 {} =",
 		"invalid": "Enter a number greater than 0",
-		"remove": "Remove"
+		"remove": "Remove",
+		"fetching": "Fetching live rates...",
+		"live_missing_preview": "No rate for {} → {} yet",
+		"refresh_now": "Sync live rates",
+		"manual_edit": "Adjust rate manually",
+		"missing_badge": "No rate",
+		"updated_at": "Updated {}",
+		"updated_with_source": "Updated {} • Source: {}",
+		"auto_fetch_title": "Auto-fetch live rates",
+		"auto_fetch_desc": "Automatically refresh market exchange rates in the background.",
+		"fetch_failed": "Could not reach live rate providers. Please check network or enter manually."
+	},
+	"currency": {
+		"select_display_currency": "Select Display Currency",
+		"display_currency_desc": "Base accounting currency is {}. Switch display currency anytime without changing billing records.",
+		"main_accounting_tag": "Main accounting currency",
+		"original_first": "Original first",
+		"converted_first": "Converted first",
+		"display_currency_title": "Display currency",
+		"show_original_title": "Prioritize original billing currency",
+		"show_original_desc": "Show each subscription's paid currency on top and converted estimate underneath."
+	},
+	"ecosystem": {
+		"tab_ai_agent": "AI & Agent",
+		"tab_domestic": "China Local",
+		"tab_vps": "VPS & Server",
+		"tab_media": "Media & Tools",
+		"domestic": "Domestic Services",
+		"overseasAiVps": "Global AI & VPS",
+		"overseasOther": "Other Global"
+	},
+	"categories": {
+		"ai": "AI",
+		"agent": "Agent",
+		"vps_server": "VPS & Server",
+		"telecom": "Telecom",
+		"streaming": "Streaming",
+		"music": "Music",
+		"cloud": "Cloud",
+		"productivity": "Productivity",
+		"fitness": "Fitness",
+		"gaming": "Gaming",
+		"education": "Education",
+		"security": "Security",
+		"health": "Health",
+		"transport": "Transport",
+		"food": "Food",
+		"shopping": "Shopping",
+		"dating": "Dating",
+		"career": "Career",
+		"social": "Social",
+		"reading": "Reading",
+		"news": "News",
+		"books": "Books",
+		"developer": "Developer",
+		"design": "Design",
+		"marketing": "Marketing",
+		"e_commerce": "E-commerce",
+		"website": "Website",
+		"lifestyle": "Lifestyle",
+		"pet": "Pet",
+		"beauty": "Beauty",
+		"fashion": "Fashion",
+		"sports": "Sports",
+		"bundle": "Bundle",
+		"other": "Other"
 	},
 	"lock": {
 		"title": "Subara is locked",
@@ -472,5 +556,60 @@
 		"card_monthly": "Monthly average",
 		"card_store": "Get Subara on App Store & Google Play",
 		"banner_subtitle": "Dive into your year in subscriptions"
+	},
+	"webdav": {
+		"section_title": "Cloud Sync",
+		"title": "Nutstore WebDAV Sync",
+		"hint": "Generate a third-party app password in Nutstore Web Settings → Security before connecting.",
+		"server_url": "WebDAV Server URL",
+		"username": "Nutstore Email",
+		"password": "App Password",
+		"not_configured": "Not configured",
+		"never_synced": "Never synced",
+		"last_sync": "Last sync: {}",
+		"save": "Save",
+		"saved": "Configuration saved.",
+		"test_connection": "Test Connection",
+		"test_success": "Connection succeeded!",
+		"upload": "Upload",
+		"pull": "Pull",
+		"upload_success": "Uploaded {} database file(s) to cloud.",
+		"pull_success": "Restored {} database file(s) from cloud.",
+		"failed": "Sync failed: {}",
+		"conflict_title": "Sync Conflict",
+		"conflict_upload_body": "Cloud data ({}) is newer than your last sync ({}). Overwrite cloud backup?",
+		"conflict_pull_body": "Local data ({}) was modified after cloud backup ({}). Overwrite local data?",
+		"overwrite": "Overwrite"
+	},
+	"ledger": {
+		"title": "Daily Ledger",
+		"quick_add": "Add Entry",
+		"add_title": "New Entry",
+		"edit_title": "Edit Entry",
+		"expense": "Expense",
+		"income": "Income",
+		"net": "Net",
+		"filter_all": "All",
+		"empty": "No entries for this month.",
+		"date": "Date",
+		"custom_category": "Custom category",
+		"custom_category_hint": "Optional custom label",
+		"delete_title": "Delete Entry?",
+		"delete_confirm": "Remove {} entry?",
+		"categories": {
+			"food": "Food & Dining",
+			"transport": "Transport",
+			"shopping": "Shopping",
+			"housing": "Housing",
+			"entertainment": "Entertainment",
+			"health": "Health",
+			"education": "Education",
+			"salary": "Salary",
+			"bonus": "Bonus",
+			"freelance": "Freelance",
+			"investment": "Investment",
+			"gift": "Gift",
+			"other": "Other"
+		}
 	}
 }

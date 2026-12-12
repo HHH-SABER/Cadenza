@@ -15,6 +15,13 @@ _Brand _$BrandFromJson(Map<String, dynamic> json) => _Brand(
   country: json['country'] as String?,
   desc: json['desc'] as String?,
   isNative: json['isNative'] as bool?,
+  defaultCurrency: json['defaultCurrency'] as String?,
+  defaultFrequency: json['defaultFrequency'] as String?,
+  accentColor: json['accentColor'] as String?,
+  aliases: (json['aliases'] as List<dynamic>?)
+      ?.map((e) => e as String)
+      .toList(),
+  manageUrl: json['manageUrl'] as String?,
 );
 
 Map<String, dynamic> _$BrandToJson(_Brand instance) => <String, dynamic>{
@@ -26,4 +33,9 @@ Map<String, dynamic> _$BrandToJson(_Brand instance) => <String, dynamic>{
   'country': instance.country,
   'desc': instance.desc,
   'isNative': instance.isNative,
+  'defaultCurrency': instance.defaultCurrency,
+  'defaultFrequency': instance.defaultFrequency,
+  'accentColor': instance.accentColor,
+  'aliases': instance.aliases,
+  'manageUrl': instance.manageUrl,
 };

@@ -52,3 +52,10 @@ fastlane/Preview.html
 fastlane/screenshots
 fastlane/test_output
 vendor/bundle/
+
+# Local build & signing secrets (never commit)
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+HANDOFF.md

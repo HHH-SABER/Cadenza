@@ -77,7 +77,7 @@ final class SettingsControllerProvider
 }
 
 String _$settingsControllerHash() =>
-    r'ac50dbf7a90e47d4b4e9e9b39801f6a06d9954de';
+    r'4a5d9b28ea934f785b8e315f6184ff7599fa3dfa';
 
 @JsonPersist()
 abstract class _$SettingsControllerBase

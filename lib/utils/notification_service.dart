@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -64,14 +65,17 @@ class LocalNotificationService implements NotificationService {
   static MarkPaidRequest? _markPaidFrom(NotificationResponse? r) =>
       r?.actionId == markPaidActionId ? decodeMarkPaid(r?.payload) : null;
 
+  bool get _isMobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
   AndroidFlutterLocalNotificationsPlugin? get _android =>
       flutterLocalNotificationsPlugin
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
           >();
 
-  Future<List<PendingNotificationRequest>> get scheduledNotifications =>
-      flutterLocalNotificationsPlugin.pendingNotificationRequests();
+  Future<List<PendingNotificationRequest>> get scheduledNotifications => _isMobile
+      ? flutterLocalNotificationsPlugin.pendingNotificationRequests()
+      : Future.value(const []);
   @override
   Future<void> init() async {
     const initializationSettingsAndroid = AndroidInitializationSettings(
@@ -81,9 +85,11 @@ class LocalNotificationService implements NotificationService {
     // Don't prompt at launch; see [requestPermission].
     // iOS registers button titles here, before translations load, so they
     // follow the device language.
-    final paidTitle = PlatformDispatcher.instance.locale.languageCode == 'tr'
-        ? 'Ödendi'
-        : 'Paid';
+    final paidTitle = switch (PlatformDispatcher.instance.locale.languageCode) {
+      'tr' => 'Ödendi',
+      'zh' => '已付款',
+      _ => 'Paid',
+    };
     final initializationSettingsIOS = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
@@ -115,6 +121,8 @@ class LocalNotificationService implements NotificationService {
     } catch (e) {
       debugPrint('Could not resolve local timezone, using UTC: $e');
     }
+
+    if (!_isMobile) return;
 
     // "Paid" buttons open the app (showsUserInterface / foreground), so taps
     // arrive here in the main isolate, never in a background one that would
@@ -172,6 +180,7 @@ class LocalNotificationService implements NotificationService {
 
   @override
   Future<void> requestPermission() async {
+    if (!_isMobile) return;
     // ANDROID 13+: ask for runtime permission
     final androidImpl = flutterLocalNotificationsPlugin
         .resolvePlatformSpecificImplementation<
@@ -196,6 +205,7 @@ class LocalNotificationService implements NotificationService {
     DateTimeComponents? matchDateTimeComponents,
     MarkPaidAction? markPaid,
   }) async {
+    if (!_isMobile) return;
     // Exact only when allowed: scheduling an exact alarm without the
     // permission throws, which would leave no reminders at all.
     // (Always allowed before Android 12.)
@@ -236,11 +246,13 @@ class LocalNotificationService implements NotificationService {
 
   @override
   Future<void> cancelNotification(int id) async {
+    if (!_isMobile) return;
     await flutterLocalNotificationsPlugin.cancel(id: id);
   }
 
   @override
   Future<void> cancelAllNotifications() async {
+    if (!_isMobile) return;
     await flutterLocalNotificationsPlugin.cancelAll();
   }
 }

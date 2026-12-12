@@ -40,7 +40,9 @@
 		"security": "Güvenlik",
 		"app_lock": "Uygulama kilidi",
 		"app_lock_desc": "Uygulamayı açmak için parmak izi, yüz veya ekran kilidi istensin.",
-		"app_lock_unsupported": "Önce cihazda bir ekran kilidi ayarlayın."
+		"app_lock_unsupported": "Önce cihazda bir ekran kilidi ayarlayın.",
+		"desktop_reminder_title": "Masaüstü yenileme uyarıları",
+		"desktop_reminder_desc": "Masaüstünde, önümüzdeki 7 gün içindeki yenilemeler Ana ekran özetinde vurgulanır."
 	},
 	"home": {
 		"no_subs": "Henüz Abonelik Eklenmedi.",
@@ -85,7 +87,8 @@
 		"archive": "Arşiv ({})",
 		"archive_title": "Arşiv",
 		"archive_hint": "İptal edilen abonelikler. Yeniden etkinleştirmek için açın.",
-		"archive_saved": "{} tasarruf"
+		"archive_saved": "{} tasarruf",
+		"days_left": "{}g kaldı"
 	},
 	"frequency": {
 		"daily": "Günlük",
@@ -205,7 +208,8 @@
 		"note_label": "Not",
 		"status_label": "Durum",
 		"trial_ends_label": "Deneme bitiş",
-		"repeat_label": "Tekrar"
+		"repeat_label": "Tekrar",
+		"remind_days_chip": "{} gün önce"
 	},
 	"menu": {
 		"main_menu": "Ana Menü",
@@ -235,6 +239,7 @@
 		"import_confirm_body": "Aboneliklerinizi içe aktarmak için bir JSON yedek dosyası seçin.",
 		"import_confirm_action": "İçe Aktar",
 		"subscriptions": "Abonelikler",
+		"transactions": "Kayıtlar",
 		"calendar": "Takvim",
 		"analytics": "Analiz",
 		"export_csv": "CSV olarak dışa aktar",
@@ -264,7 +269,21 @@
 		"subs_count": {
 			"one": "1 abonelik",
 			"other": "{} abonelik"
-		}
+		},
+		"fixed_subs": "Sabit Abonelikler",
+		"daily_spending": "Günlük Harcama",
+		"daily_income": "Günlük Gelir",
+		"combined_total": "Toplam Harcama",
+		"daily_breakdown": "Kategoriye Göre Günlük Harcama",
+		"daily_count": {
+			"zero": "Kayıt yok",
+			"one": "1 kayıt",
+			"other": "{} kayıt"
+		},
+		"by_subscription": "Abonelik",
+		"by_category": "Kategori",
+		"ecosystem_title": "Ekosistem Dağılımı",
+		"currency_exposure_title": "Ödeme Para Birimi Dağılımı"
 	},
 	"detail": {
 		"back": "Abonelikler",
@@ -354,7 +373,72 @@
 		"title": "Döviz kuru",
 		"equals": "1 {} =",
 		"invalid": "0'dan büyük bir sayı girin",
-		"remove": "Kaldır"
+		"remove": "Kaldır",
+		"fetching": "Canlı kurlar alınıyor...",
+		"live_missing_preview": "{} → {} kuru henüz yok",
+		"refresh_now": "Canlı kurları güncelle",
+		"manual_edit": "Kuru elle ayarla",
+		"missing_badge": "Kur yok",
+		"updated_at": "Güncellendi {}",
+		"updated_with_source": "Güncellendi {} • Kaynak: {}",
+		"auto_fetch_title": "Canlı kurları otomatik al",
+		"auto_fetch_desc": "Arka planda güncel piyasa kurlarını otomatik yenile.",
+		"fetch_failed": "Canlı kur servislerine ulaşılamadı. Bağlantıyı kontrol edin veya elle girin."
+	},
+	"currency": {
+		"select_display_currency": "Görüntüleme Para Birimi",
+		"display_currency_desc": "Ana muhasebe para birimi {}. Faturaları değiştirmeden görüntüleme birimini istediğiniz zaman değiştirin.",
+		"main_accounting_tag": "Ana para birimi",
+		"original_first": "Önce orijinal",
+		"converted_first": "Önce çevrilmiş",
+		"display_currency_title": "Görüntüleme para birimi",
+		"show_original_title": "Orijinal ödeme birimini öne çıkar",
+		"show_original_desc": "Üstte ödenen birimi, altta çevrilmiş tahmini tutarı göster."
+	},
+	"ecosystem": {
+		"tab_ai_agent": "Yapay Zeka & Agent",
+		"tab_domestic": "Çin Yerel",
+		"tab_vps": "VPS & Sunucu",
+		"tab_media": "Medya & Araçlar",
+		"domestic": "Yerel Hizmetler",
+		"overseasAiVps": "Küresel AI & VPS",
+		"overseasOther": "Diğer Küresel"
+	},
+	"categories": {
+		"ai": "Yapay Zeka",
+		"agent": "Agent",
+		"vps_server": "VPS & Sunucu",
+		"telecom": "Telekom",
+		"streaming": "Yayın",
+		"music": "Müzik",
+		"cloud": "Bulut",
+		"productivity": "Üretkenlik",
+		"fitness": "Fitness",
+		"gaming": "Oyun",
+		"education": "Eğitim",
+		"security": "Güvenlik",
+		"health": "Sağlık",
+		"transport": "Ulaşım",
+		"food": "Yeme & İçme",
+		"shopping": "Alışveriş",
+		"dating": "Arkadaşlık",
+		"career": "Kariyer",
+		"social": "Sosyal",
+		"reading": "Okuma",
+		"news": "Haber",
+		"books": "Kitap",
+		"developer": "Geliştirici",
+		"design": "Tasarım",
+		"marketing": "Pazarlama",
+		"e_commerce": "E-ticaret",
+		"website": "Web Sitesi",
+		"lifestyle": "Yaşam Tarzı",
+		"pet": "Evcil Hayvan",
+		"beauty": "Güzellik",
+		"fashion": "Moda",
+		"sports": "Spor",
+		"bundle": "Paket",
+		"other": "Diğer"
 	},
 	"lock": {
 		"title": "Subara kilitli",
@@ -472,5 +556,60 @@
 		"card_monthly": "Aylık ortalama",
 		"card_store": "Subara, App Store ve Google Play'de",
 		"banner_subtitle": "Yılın aboneliklerine dal"
+	},
+	"webdav": {
+		"section_title": "Bulut Eşitleme",
+		"title": "Nutstore WebDAV Eşitleme",
+		"hint": "Bağlanmadan önce Nutstore web ayarları → Güvenlik bölümünden üçüncü taraf uygulama şifresi oluşturun.",
+		"server_url": "WebDAV Sunucu URL'si",
+		"username": "Nutstore E-posta",
+		"password": "Uygulama Şifresi",
+		"not_configured": "Yapılandırılmadı",
+		"never_synced": "Hiç eşitlenmedi",
+		"last_sync": "Son eşitleme: {}",
+		"save": "Kaydet",
+		"saved": "Yapılandırma kaydedildi.",
+		"test_connection": "Bağlantıyı Test Et",
+		"test_success": "Bağlantı başarılı!",
+		"upload": "Yükle",
+		"pull": "İndir",
+		"upload_success": "{} veritabanı dosyası buluta yüklendi.",
+		"pull_success": "{} veritabanı dosyası buluttan geri yüklendi.",
+		"failed": "Eşitleme başarısız: {}",
+		"conflict_title": "Eşitleme Çakışması",
+		"conflict_upload_body": "Bulut verisi ({}) son eşitlemenizden ({}) daha yeni. Bulut yedeğinin üzerine yazılsın mı?",
+		"conflict_pull_body": "Yerel veri ({}) bulut yedeğinden ({}) sonra değiştirilmiş. Yerel verinin üzerine yazılsın mı?",
+		"overwrite": "Üzerine Yaz"
+	},
+	"ledger": {
+		"title": "Günlük Defter",
+		"quick_add": "Kayıt Ekle",
+		"add_title": "Yeni Kayıt",
+		"edit_title": "Kaydı Düzenle",
+		"expense": "Gider",
+		"income": "Gelir",
+		"net": "Net",
+		"filter_all": "Tümü",
+		"empty": "Bu ay için kayıt yok.",
+		"date": "Tarih",
+		"custom_category": "Özel kategori",
+		"custom_category_hint": "İsteğe bağlı özel ad",
+		"delete_title": "Kayıt Silinsin mi?",
+		"delete_confirm": "{} kaydı silinsin mi?",
+		"categories": {
+			"food": "Yeme & İçme",
+			"transport": "Ulaşım",
+			"shopping": "Alışveriş",
+			"housing": "Konut",
+			"entertainment": "Eğlence",
+			"health": "Sağlık",
+			"education": "Eğitim",
+			"salary": "Maaş",
+			"bonus": "Prim",
+			"freelance": "Serbest İş",
+			"investment": "Yatırım",
+			"gift": "Hediye",
+			"other": "Diğer"
+		}
 	}
 }

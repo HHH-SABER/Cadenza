@@ -75,6 +75,63 @@ class SettingsController extends _$SettingsController {
     _refreshWidget(updated);
   }
 
+  /// Sets the preferred display/settlement currency; null follows `currency`.
+  void updateDisplayCurrency(Currency? displayCurrency) {
+    final old = state.value!;
+    final normalized = displayCurrency == old.currency ? null : displayCurrency;
+    final updated = old.copyWith(displayCurrency: normalized);
+    state = AsyncData(updated);
+    _refreshWidget(updated);
+  }
+
+  /// Toggles whether list items prioritize the original billing currency.
+  void setShowOriginalCurrency({required bool enabled}) {
+    final old = state.value;
+    if (old == null || old.showOriginalCurrency == enabled) return;
+    state = AsyncData(old.copyWith(showOriginalCurrency: enabled));
+  }
+
+  /// Toggles automatic live exchange-rate fetching.
+  void setAutoFetchExchangeRates({required bool enabled}) {
+    final old = state.value;
+    if (old == null || old.autoFetchExchangeRates == enabled) return;
+    state = AsyncData(old.copyWith(autoFetchExchangeRates: enabled));
+  }
+
+  /// Merges live-fetched rates expressed relative to [base] into settings,
+  /// rebasing them to the user's main currency when [base] differs.
+  void applyFetchedExchangeRates({
+    required Currency base,
+    required Map<Currency, double> rates,
+    required DateTime fetchedAt,
+    required String source,
+  }) {
+    final old = state.value;
+    if (old == null || rates.isEmpty) return;
+
+    final rebased = base == old.currency
+        ? rates
+        : rebaseRates(rates, from: base, to: old.currency);
+    if (rebased.isEmpty && base != old.currency) return;
+
+    final merged = {...old.exchangeRates};
+    for (final entry in rebased.entries) {
+      if (entry.key == old.currency) continue;
+      if (entry.value.isFinite && entry.value > 0) {
+        merged[entry.key] = entry.value;
+      }
+    }
+    merged.remove(old.currency);
+
+    final updated = old.copyWith(
+      exchangeRates: merged,
+      exchangeRatesUpdatedAt: fetchedAt,
+      exchangeRatesSource: source,
+    );
+    state = AsyncData(updated);
+    _refreshWidget(updated);
+  }
+
   /// Sets how many main-currency units one unit of [currency] is worth;
   /// null removes the rate.
   void setExchangeRate(Currency currency, double? rate) {
@@ -136,10 +193,11 @@ class SettingsController extends _$SettingsController {
 
   void _refreshWidget(SettingsViewModel settings) {
     final subs = ref.read(subsControllerProvider).value ?? [];
+    final display = settings.effectiveDisplayCurrency;
     unawaited(
       WidgetUpdateService.instance.update(
-        settings.inMain(subs).subs,
-        settings.currency.symbol,
+        settings.inDisplay(subs).subs,
+        display.symbol,
       ),
     );
   }

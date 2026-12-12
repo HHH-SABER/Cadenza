@@ -1,0 +1,381 @@
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../models/daily_transaction.dart';
+import '../providers/settings_controller.dart';
+import '../providers/transactions_controller.dart';
+import '../utils/app_theme.dart';
+import '../widgets/sub_zilla_app_bar.dart';
+import '../widgets/transaction_form_sheet.dart';
+
+enum _TxFilter { all, expense, income }
+
+class TransactionsScreen extends HookConsumerWidget {
+  const TransactionsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final txAsync = ref.watch(transactionsControllerProvider);
+    final currencySymbol = ref.watch(
+      settingsControllerProvider.select((s) => s.value?.currency.symbol ?? ''),
+    );
+    final selectedMonth = useState(
+      DateTime(DateTime.now().year, DateTime.now().month),
+    );
+    final filter = useState(_TxFilter.all);
+
+    final bottomClearance = 96 + MediaQuery.paddingOf(context).bottom;
+
+    return Scaffold(
+      appBar: const SubaraAppBar(),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: 84 + MediaQuery.paddingOf(context).bottom),
+        child: FloatingActionButton.extended(
+          onPressed: () => showTransactionFormSheet(context),
+          icon: const Icon(Icons.add),
+          label: Text('ledger.quick_add'.tr()),
+        ),
+      ),
+      body: txAsync.when(
+        data: (items) {
+          final monthStart = selectedMonth.value;
+          final monthEnd = DateTime(monthStart.year, monthStart.month + 1);
+          final summary = summarizeTransactions(
+            items,
+            start: monthStart,
+            endExclusive: monthEnd,
+          );
+          final visible = [
+            for (final item in items)
+              if (!item.date.isBefore(monthStart) &&
+                  item.date.isBefore(monthEnd) &&
+                  (filter.value == _TxFilter.all ||
+                      (filter.value == _TxFilter.expense &&
+                          item.type == TransactionType.expense) ||
+                      (filter.value == _TxFilter.income &&
+                          item.type == TransactionType.income)))
+                item,
+          ];
+
+          return SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _MonthHeader(
+                    month: monthStart,
+                    onPrev: () => selectedMonth.value = DateTime(
+                      monthStart.year,
+                      monthStart.month - 1,
+                    ),
+                    onNext: () => selectedMonth.value = DateTime(
+                      monthStart.year,
+                      monthStart.month + 1,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _LedgerSummaryCard(
+                    summary: summary,
+                    currency: currencySymbol,
+                  ),
+                  const SizedBox(height: 12),
+                  SegmentedButton<_TxFilter>(
+                    segments: [
+                      ButtonSegment(
+                        value: _TxFilter.all,
+                        label: Text('ledger.filter_all'.tr()),
+                      ),
+                      ButtonSegment(
+                        value: _TxFilter.expense,
+                        label: Text('ledger.expense'.tr()),
+                      ),
+                      ButtonSegment(
+                        value: _TxFilter.income,
+                        label: Text('ledger.income'.tr()),
+                      ),
+                    ],
+                    selected: {filter.value},
+                    onSelectionChanged: (s) => filter.value = s.first,
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: visible.isEmpty
+                        ? Center(
+                            child: Text(
+                              'ledger.empty'.tr(),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: EdgeInsets.only(bottom: bottomClearance),
+                            itemCount: visible.length,
+                            itemBuilder: (context, index) => _TransactionRow(
+                              tx: visible[index],
+                              currency: currencySymbol,
+                              onTap: () => showTransactionFormSheet(
+                                context,
+                                existing: visible[index],
+                              ),
+                              onDelete: () => _confirmDelete(
+                                context,
+                                ref,
+                                visible[index],
+                              ),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => Center(child: Text('common.error_generic'.tr())),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+    DailyTransaction tx,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('ledger.delete_title'.tr()),
+        content: Text(
+          'ledger.delete_confirm'.tr(
+            args: [transactionCategoryLabel(tx.category)],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('dialogs.cancel'.tr()),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('home.delete'.tr()),
+          ),
+        ],
+      ),
+    );
+    if (confirmed ?? false) {
+      await ref
+          .read(transactionsControllerProvider.notifier)
+          .deleteTransaction(tx.id);
+    }
+  }
+}
+
+class _MonthHeader extends StatelessWidget {
+  const _MonthHeader({
+    required this.month,
+    required this.onPrev,
+    required this.onNext,
+  });
+
+  final DateTime month;
+  final VoidCallback onPrev;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final monthLabel = DateFormat.yMMM(context.locale.toString()).format(month);
+
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            'ledger.title'.tr(),
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        IconButton(onPressed: onPrev, icon: const Icon(Icons.chevron_left)),
+        Text(
+          monthLabel,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        IconButton(onPressed: onNext, icon: const Icon(Icons.chevron_right)),
+      ],
+    );
+  }
+}
+
+class _LedgerSummaryCard extends StatelessWidget {
+  const _LedgerSummaryCard({required this.summary, required this.currency});
+
+  final PeriodTransactionSummary summary;
+  final String currency;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cs.outline.withValues(alpha: 0.15)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _MetricColumn(
+              label: 'ledger.expense'.tr(),
+              value: '$currency${summary.totalExpense.toStringAsFixed(2)}',
+              color: kCoralAccent,
+            ),
+          ),
+          Expanded(
+            child: _MetricColumn(
+              label: 'ledger.income'.tr(),
+              value: '$currency${summary.totalIncome.toStringAsFixed(2)}',
+              color: cs.tertiary,
+            ),
+          ),
+          Expanded(
+            child: _MetricColumn(
+              label: 'ledger.net'.tr(),
+              value: '$currency${summary.net.toStringAsFixed(2)}',
+              color: cs.onSurface,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetricColumn extends StatelessWidget {
+  const _MetricColumn({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TransactionRow extends StatelessWidget {
+  const _TransactionRow({
+    required this.tx,
+    required this.currency,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final DailyTransaction tx;
+  final String currency;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isExpense = tx.type == TransactionType.expense;
+    final amountPrefix = isExpense ? '-' : '+';
+    final amountColor = isExpense ? kCoralAccent : cs.tertiary;
+    final dateStr = DateFormat.MMMd(context.locale.toString()).format(tx.date);
+    final subtitleText = tx.note.isEmpty
+        ? dateStr
+        : '$dateStr · ${tx.note}';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: cs.surfaceContainer,
+        borderRadius: BorderRadius.circular(12),
+        child: ListTile(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          onTap: onTap,
+          leading: CircleAvatar(
+            backgroundColor: amountColor.withValues(alpha: 0.14),
+            child: Icon(
+              isExpense ? Icons.shopping_bag_outlined : Icons.payments_outlined,
+              color: amountColor,
+              size: 20,
+            ),
+          ),
+          title: Text(
+            transactionCategoryLabel(tx.category),
+            style: theme.textTheme.bodyLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          subtitle: Text(
+            subtitleText,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$amountPrefix$currency${tx.amount.toStringAsFixed(2)}',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: amountColor,
+                ),
+              ),
+              IconButton(
+                icon: Icon(
+                  Icons.delete_outline,
+                  size: 18,
+                  color: cs.onSurfaceVariant,
+                ),
+                onPressed: onDelete,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

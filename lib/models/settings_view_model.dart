@@ -27,11 +27,29 @@ abstract class SettingsViewModel with _$SettingsViewModel {
     /// Reminder time of day, in minutes after midnight.
     @Default(12 * 60) int reminderMinutes,
 
-    /// User-entered rates: how many units of [currency] one unit of each
-    /// other currency is worth. Never fetched, so the app stays offline.
+    /// User-entered or live-fetched rates: how many units of [currency] one
+    /// unit of each other currency is worth.
     @ExchangeRatesConverter()
     @Default(<Currency, double>{})
     Map<Currency, double> exchangeRates,
+
+    /// Preferred display currency for totals, charts, and converted previews;
+    /// null means follow the main accounting [currency].
+    @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue)
+    Currency? displayCurrency,
+
+    /// Whether subscription list rows emphasize the original billing currency
+    /// first and show the converted display currency underneath.
+    @Default(false) bool showOriginalCurrency,
+
+    /// Timestamp of the last successful live exchange rate refresh.
+    DateTime? exchangeRatesUpdatedAt,
+
+    /// Provider label of the last live exchange rate refresh.
+    String? exchangeRatesSource,
+
+    /// Whether the app automatically refreshes live rates in the background.
+    @Default(true) bool autoFetchExchangeRates,
 
     /// Monthly spending limit in the main currency; null = no budget.
     @PositiveDoubleConverter() double? monthlyBudget,

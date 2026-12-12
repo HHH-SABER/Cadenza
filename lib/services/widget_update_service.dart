@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../models/sub_slice.dart';
@@ -41,6 +43,7 @@ class WidgetUpdateService {
   }
 
   Future<void> update(List<SubSlice> subs, String currencySymbol) async {
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
     try {
       final data = buildWidgetData(subs, currencySymbol);
       await HomeWidget.saveWidgetData('subs_data', jsonEncode(data));

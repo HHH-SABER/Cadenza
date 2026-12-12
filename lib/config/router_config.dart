@@ -9,12 +9,14 @@ import '../screens/home_screen.dart';
 import '../screens/onboarding_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/sub_detail_screen.dart';
+import '../screens/transactions_screen.dart';
 import '../screens/wrapped_screen.dart';
 
 part 'router_config.g.dart';
 
 enum Routes {
   home,
+  transactions,
   analytics,
   intro,
   settings,
@@ -60,6 +62,12 @@ GoRouter goRouter(Ref ref) {
             path: Routes.intro.route,
             builder: (context, state) {
               return const OnboardingScreen();
+            },
+          ),
+          GoRoute(
+            path: Routes.transactions.route,
+            builder: (context, state) {
+              return const TransactionsScreen();
             },
           ),
           GoRoute(

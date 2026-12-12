@@ -6,15 +6,20 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../config/router_config.dart';
 import '../models/billing.dart';
+import '../models/categories.dart';
+import '../models/daily_transaction.dart';
 import '../models/money.dart';
 import '../models/settings_view_model.dart';
 import '../models/sub_slice.dart';
+import '../providers/exchange_rate_provider.dart';
 import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
+import '../providers/transactions_controller.dart';
 import '../providers/wrapped_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/payment_methods.dart';
 import '../widgets/bar_chart.dart';
+import '../widgets/display_currency_sheet.dart';
 import '../widgets/pie_chart.dart';
 import '../widgets/sub_zilla_app_bar.dart';
 import '../widgets/wrapped/wrapped_art.dart';
@@ -22,6 +27,8 @@ import '../widgets/wrapped/wrapped_art.dart';
 enum _Period { month, quarter, year }
 
 enum _ChartMode { price, percentage }
+
+enum _BreakdownMode { bySubscription, byCategory }
 
 extension _PeriodX on _Period {
   String get labelKey => switch (this) {
@@ -50,8 +57,12 @@ class AnalyticsScreen extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final slicesAsync = ref.watch(subsControllerProvider);
     final settingsAsync = ref.watch(settingsControllerProvider);
+    final transactions =
+        ref.watch(transactionsControllerProvider).value ??
+        const <DailyTransaction>[];
     final period = useState(_Period.month);
     final chartMode = useState(_ChartMode.price);
+    final breakdownMode = useState(_BreakdownMode.bySubscription);
     final wrappedYear = ref.watch(
       wrappedStatsProvider.select((stats) => stats?.year),
     );
@@ -62,10 +73,13 @@ class AnalyticsScreen extends HookConsumerWidget {
         data: (slices) => settingsAsync.when(
           data: (settings) => _buildBody(
             slices,
+            transactions,
             settings,
             context,
+            ref,
             period,
             chartMode,
+            breakdownMode,
             wrappedYear,
           ),
           loading: () => const Center(child: CircularProgressIndicator()),
@@ -78,21 +92,40 @@ class AnalyticsScreen extends HookConsumerWidget {
     );
   }
 
+  (DateTime start, DateTime endExclusive) _txWindow(_Period period, DateTime now) {
+    return switch (period) {
+      _Period.month => (
+        DateTime(now.year, now.month),
+        DateTime(now.year, now.month + 1),
+      ),
+      _Period.quarter => (
+        DateTime(now.year, now.month - 2),
+        DateTime(now.year, now.month + 1),
+      ),
+      _Period.year => (DateTime(now.year), DateTime(now.year + 1)),
+    };
+  }
+
   Widget _buildBody(
     List<SubSlice> slices,
+    List<DailyTransaction> transactions,
     SettingsViewModel settings,
     BuildContext context,
+    WidgetRef ref,
     ValueNotifier<_Period> period,
     ValueNotifier<_ChartMode> chartMode,
+    ValueNotifier<_BreakdownMode> breakdownMode,
     int? wrappedYear,
   ) {
-    if (slices.isEmpty) {
+    if (slices.isEmpty && transactions.isEmpty) {
       return Center(child: Text('analytics.no_data'.tr()));
     }
 
-    // Everything here is in the main currency; subs without a rate are left
-    // out (the home screen says which).
-    final converted = settings.inMain(slices.activeOnly);
+    final displayCurrency = settings.effectiveDisplayCurrency;
+    final displaySymbol = displayCurrency.displaySymbol;
+    final rateSync = ref.watch(exchangeRateSyncProvider);
+    final activeRaw = slices.activeOnly;
+    final converted = settings.inDisplay(activeRaw);
     final sorted = [...converted.subs]
       ..sort((a, b) => b.monthlyAmount.compareTo(a.monthlyAmount));
     final multiplier = period.value.multiplier;
@@ -100,9 +133,38 @@ class AnalyticsScreen extends HookConsumerWidget {
         sorted.fold<double>(0, (a, b) => a + b.monthlyAmount) * multiplier;
     final now = DateTime.now();
     final saved = settings
-        .inMain(slices)
+        .inDisplay(slices)
         .subs
         .fold<double>(0, (a, b) => a + b.savedSinceCancel(now));
+    final (txStart, txEnd) = _txWindow(period.value, now);
+    final rawTxSummary = summarizeTransactions(
+      transactions,
+      start: txStart,
+      endExclusive: txEnd,
+    );
+    final mainToDisplay =
+        settings.rateBetween(settings.currency, displayCurrency) ?? 1.0;
+    final txSummary = PeriodTransactionSummary(
+      totalExpense: rawTxSummary.totalExpense * mainToDisplay,
+      totalIncome: rawTxSummary.totalIncome * mainToDisplay,
+      expenseCount: rawTxSummary.expenseCount,
+      incomeCount: rawTxSummary.incomeCount,
+      expenseByCategory: [
+        for (final c in rawTxSummary.expenseByCategory)
+          CategorySpend(
+            category: c.category,
+            amount: c.amount * mainToDisplay,
+            count: c.count,
+          ),
+      ],
+    );
+    final ecoGroups = _groupByEcosystem(activeRaw, settings, multiplier);
+    final currencyExposures = _groupByBillingCurrency(
+      activeRaw,
+      settings,
+      multiplier,
+    );
+    final categoryGroups = _groupByCategory(sorted, multiplier);
 
     return SafeArea(
       bottom: false,
@@ -111,16 +173,44 @@ class AnalyticsScreen extends HookConsumerWidget {
           16,
           16,
           16,
-          16 + MediaQuery.paddingOf(context).bottom,
+          96 + MediaQuery.paddingOf(context).bottom,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'analytics.title'.tr(),
-              style: Theme.of(
-                context,
-              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'analytics.title'.tr(),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.currency_exchange_rounded, size: 16),
+                  label: Text('${displayCurrency.code} $displaySymbol'),
+                  onPressed: () =>
+                      showDisplayCurrencySheet(context, ref, settings),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'rates.refresh_now'.tr(),
+                  onPressed: rateSync.isRefreshing
+                      ? null
+                      : () => ref
+                            .read(exchangeRateSyncProvider.notifier)
+                            .refresh(force: true),
+                  icon: rateSync.isRefreshing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync_rounded),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             SegmentedButton<_Period>(
@@ -133,128 +223,441 @@ class AnalyticsScreen extends HookConsumerWidget {
               selected: {period.value},
               onSelectionChanged: (s) => period.value = s.first,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+            _FixedVsDailyCard(
+              fixedTotal: total,
+              fixedCount: sorted.length,
+              txSummary: txSummary,
+              currency: displaySymbol,
+            ),
+            const SizedBox(height: 16),
             if (wrappedYear != null) ...[
               _WrappedTile(year: wrappedYear),
               const SizedBox(height: 12),
             ],
-            _SummaryCard(
-              total: total,
-              count: sorted.length,
-              currency: settings.currency.symbol,
-              totalLabel: period.value.totalLabelKey.tr(),
-            ),
-            if (converted.missing.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              _MissingRatesNote(currencies: converted.missing),
-            ],
-            if (saved > 0) ...[
-              const SizedBox(height: 12),
-              _SavedCard(saved: saved, currency: settings.currency.symbol),
-            ],
-            const SizedBox(height: 20),
-            Container(
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(12),
+            if (slices.isNotEmpty) ...[
+              _SummaryCard(
+                total: total,
+                count: sorted.length,
+                currency: displaySymbol,
+                totalLabel: period.value.totalLabelKey.tr(),
               ),
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'analytics.chart_title'.tr(),
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (chartMode.value == _ChartMode.price)
+              if (converted.missing.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                _MissingRatesNote(
+                  currencies: converted.missing,
+                  onRefresh: () => ref
+                      .read(exchangeRateSyncProvider.notifier)
+                      .refresh(force: true),
+                ),
+              ],
+              if (saved > 0) ...[
+                const SizedBox(height: 12),
+                _SavedCard(saved: saved, currency: displaySymbol),
+              ],
+              if (ecoGroups.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                _EcosystemBreakdownSection(
+                  groups: ecoGroups,
+                  total: total,
+                  currency: displaySymbol,
+                ),
+              ],
+              if (currencyExposures.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                _CurrencyExposureSection(
+                  groups: currencyExposures,
+                  displayCurrency: displayCurrency,
+                  totalInDisplay: total,
+                ),
+              ],
+              const SizedBox(height: 20),
+              Container(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
                         Text(
-                          period.value.totalLabelKey.tr(),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
+                          'analytics.chart_title'.tr(),
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w600),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: SegmentedButton<_ChartMode>(
-                      segments: [
-                        ButtonSegment(
-                          value: _ChartMode.price,
-                          label: Text('analytics.chart_mode_amount'.tr()),
-                        ),
-                        ButtonSegment(
-                          value: _ChartMode.percentage,
-                          label: Text('analytics.chart_mode_share'.tr()),
-                        ),
+                        if (chartMode.value == _ChartMode.price)
+                          Text(
+                            period.value.totalLabelKey.tr(),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                          ),
                       ],
-                      selected: {chartMode.value},
-                      onSelectionChanged: (s) => chartMode.value = s.first,
+                    ),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: SegmentedButton<_ChartMode>(
+                        segments: [
+                          ButtonSegment(
+                            value: _ChartMode.price,
+                            label: Text('analytics.chart_mode_amount'.tr()),
+                          ),
+                          ButtonSegment(
+                            value: _ChartMode.percentage,
+                            label: Text('analytics.chart_mode_share'.tr()),
+                          ),
+                        ],
+                        selected: {chartMode.value},
+                        onSelectionChanged: (s) => chartMode.value = s.first,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      transitionBuilder: (child, animation) =>
+                          FadeTransition(opacity: animation, child: child),
+                      child: chartMode.value == _ChartMode.price
+                          ? SubsBar(
+                              key: const ValueKey(_ChartMode.price),
+                              slices: sorted,
+                              currency: displaySymbol,
+                              multiplier: period.value.multiplier,
+                            )
+                          : SubsPie(
+                              key: const ValueKey(_ChartMode.percentage),
+                              slices: sorted,
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 32),
+              _PaymentMethodsSection(
+                groups: groupByPaymentMethod(sorted),
+                currency: displaySymbol,
+                multiplier: multiplier,
+              ),
+              const SizedBox(height: 32),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Text(
+                    'analytics.breakdown'.tr(),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    transitionBuilder: (child, animation) =>
-                        FadeTransition(opacity: animation, child: child),
-                    child: chartMode.value == _ChartMode.price
-                        ? SubsBar(
-                            key: const ValueKey(_ChartMode.price),
-                            slices: sorted,
-                            currency: settings.currency.symbol,
-                            multiplier: period.value.multiplier,
-                          )
-                        : SubsPie(
-                            key: const ValueKey(_ChartMode.percentage),
-                            slices: sorted,
-                          ),
+                  SegmentedButton<_BreakdownMode>(
+                    showSelectedIcon: false,
+                    style: SegmentedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    segments: [
+                      ButtonSegment(
+                        value: _BreakdownMode.bySubscription,
+                        label: Text('analytics.by_subscription'.tr()),
+                      ),
+                      ButtonSegment(
+                        value: _BreakdownMode.byCategory,
+                        label: Text('analytics.by_category'.tr()),
+                      ),
+                    ],
+                    selected: {breakdownMode.value},
+                    onSelectionChanged: (s) => breakdownMode.value = s.first,
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 32),
-            _PaymentMethodsSection(
-              groups: groupByPaymentMethod(sorted),
-              currency: settings.currency.symbol,
-              multiplier: multiplier,
-            ),
-            const SizedBox(height: 32),
-            Text(
-              'analytics.breakdown'.tr(),
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: sorted.length,
-              itemBuilder: (context, index) {
-                final slice = sorted[index];
-                final sliceAmount = slice.monthlyAmount * multiplier;
-                final percent = total == 0 ? 0.0 : sliceAmount / total;
-                return _BreakdownItem(
-                  slice: slice,
-                  amount: sliceAmount,
-                  percent: percent,
-                  currency: settings.currency.symbol,
-                  rank: index + 1,
-                );
-              },
-            ),
+              const SizedBox(height: 12),
+              if (breakdownMode.value == _BreakdownMode.bySubscription)
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: sorted.length,
+                  itemBuilder: (context, index) {
+                    final slice = sorted[index];
+                    final sliceAmount = slice.monthlyAmount * multiplier;
+                    final percent = total == 0 ? 0.0 : sliceAmount / total;
+                    return _BreakdownItem(
+                      slice: slice,
+                      amount: sliceAmount,
+                      percent: percent,
+                      currency: displaySymbol,
+                      rank: index + 1,
+                    );
+                  },
+                )
+              else
+                _CategoryBreakdownList(
+                  groups: categoryGroups,
+                  total: total,
+                  currency: displaySymbol,
+                ),
+            ],
+            if (txSummary.expenseByCategory.isNotEmpty) ...[
+              const SizedBox(height: 28),
+              _DailyCategorySection(
+                summary: txSummary,
+                currency: displaySymbol,
+              ),
+            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+class _FixedVsDailyCard extends StatelessWidget {
+  const _FixedVsDailyCard({
+    required this.fixedTotal,
+    required this.fixedCount,
+    required this.txSummary,
+    required this.currency,
+  });
+
+  final double fixedTotal;
+  final int fixedCount;
+  final PeriodTransactionSummary txSummary;
+  final String currency;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final dailyTotal = txSummary.totalExpense;
+    final combined = fixedTotal + dailyTotal;
+    final fixedShare = combined > 0 ? fixedTotal / combined : 0.0;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cs.outline.withValues(alpha: 0.15)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'analytics.fixed_subs'.tr(),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$currency${fixedTotal.toStringAsFixed(2)}',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: kCoralAccent,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'analytics.subs_count'.plural(fixedCount),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 52,
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                color: cs.outline.withValues(alpha: 0.2),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'analytics.daily_spending'.tr(),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$currency${dailyTotal.toStringAsFixed(2)}',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: cs.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'analytics.daily_count'.plural(txSummary.expenseCount),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (combined > 0) ...[
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: SizedBox(
+                height: 6,
+                child: Row(
+                  children: [
+                    if (fixedShare > 0)
+                      Expanded(
+                        flex: (fixedShare * 1000).round().clamp(1, 1000),
+                        child: Container(color: kCoralAccent),
+                      ),
+                    if (fixedShare < 1)
+                      Expanded(
+                        flex: ((1 - fixedShare) * 1000)
+                            .round()
+                            .clamp(1, 1000),
+                        child: Container(color: cs.primary),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'analytics.combined_total'.tr(),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                '$currency${combined.toStringAsFixed(2)}',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          if (txSummary.totalIncome > 0) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'analytics.daily_income'.tr(),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                Text(
+                  '+$currency${txSummary.totalIncome.toStringAsFixed(2)}',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: cs.tertiary,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DailyCategorySection extends StatelessWidget {
+  const _DailyCategorySection({
+    required this.summary,
+    required this.currency,
+  });
+
+  final PeriodTransactionSummary summary;
+  final String currency;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final total = summary.totalExpense;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'analytics.daily_breakdown'.tr(),
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainer,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            children: [
+              for (final cat in summary.expenseByCategory)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              transactionCategoryLabel(cat.category),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '$currency${cat.amount.toStringAsFixed(2)}',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: cs.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: total == 0 ? 0 : cat.amount / total,
+                          minHeight: 5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -590,9 +993,10 @@ class _SavedCard extends StatelessWidget {
 /// Subscriptions in these currencies have no exchange rate and aren't in
 /// the totals or charts.
 class _MissingRatesNote extends StatelessWidget {
-  const _MissingRatesNote({required this.currencies});
+  const _MissingRatesNote({required this.currencies, required this.onRefresh});
 
   final List<Currency> currencies;
+  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -609,6 +1013,10 @@ class _MissingRatesNote extends StatelessWidget {
             ),
             style: theme.textTheme.bodySmall?.copyWith(color: color),
           ),
+        ),
+        TextButton(
+          onPressed: onRefresh,
+          child: Text('rates.refresh_now'.tr()),
         ),
       ],
     );
@@ -678,6 +1086,357 @@ class _PaymentMethodsSection extends StatelessWidget {
           child: Column(children: rows),
         ),
       ],
+    );
+  }
+}
+
+typedef _EcoGroup = ({SubEcosystem ecosystem, int count, double amount});
+
+typedef _CurrencyExposure = ({
+  Currency billingCurrency,
+  int count,
+  double originalAmount,
+  double? convertedAmount,
+});
+
+typedef _CategoryGroup = ({String category, int count, double amount});
+
+List<_EcoGroup> _groupByEcosystem(
+  List<SubSlice> activeSubs,
+  SettingsViewModel settings,
+  double multiplier,
+) {
+  final counts = <SubEcosystem, int>{};
+  final amounts = <SubEcosystem, double>{};
+  for (final sub in activeSubs) {
+    final billing = settings.currencyOf(sub);
+    final converted = settings.toDisplay(sub.myAmount, billing);
+    if (converted == null) continue;
+    final eco = classifySubEcosystem(
+      country: sub.brand?.country,
+      category: sub.category ?? sub.brand?.category,
+      billingCurrency: billing,
+    );
+    counts[eco] = (counts[eco] ?? 0) + 1;
+    final monthly =
+        sub.monthlyAmount * (sub.amount == 0 ? 0 : converted / sub.amount);
+    amounts[eco] = (amounts[eco] ?? 0) + monthly * multiplier;
+  }
+  return [
+    for (final eco in SubEcosystem.values)
+      if ((counts[eco] ?? 0) > 0)
+        (ecosystem: eco, count: counts[eco]!, amount: amounts[eco]!),
+  ]..sort((a, b) => b.amount.compareTo(a.amount));
+}
+
+List<_CurrencyExposure> _groupByBillingCurrency(
+  List<SubSlice> activeSubs,
+  SettingsViewModel settings,
+  double multiplier,
+) {
+  final counts = <Currency, int>{};
+  final originals = <Currency, double>{};
+  final convertedTotals = <Currency, double?>{};
+
+  for (final sub in activeSubs) {
+    final billing = settings.currencyOf(sub);
+    final perMonthOrig = (sub.monthlyAmount / sub.people) * multiplier;
+    counts[billing] = (counts[billing] ?? 0) + 1;
+    originals[billing] = (originals[billing] ?? 0) + perMonthOrig;
+
+    final converted = settings.toDisplay(perMonthOrig, billing);
+    if (converted == null) {
+      convertedTotals[billing] = null;
+    } else if (!convertedTotals.containsKey(billing) ||
+        convertedTotals[billing] != null) {
+      convertedTotals[billing] = (convertedTotals[billing] ?? 0) + converted;
+    }
+  }
+
+  return [
+    for (final entry in counts.entries)
+      (
+        billingCurrency: entry.key,
+        count: entry.value,
+        originalAmount: originals[entry.key]!,
+        convertedAmount: convertedTotals[entry.key],
+      ),
+  ]..sort(
+    (a, b) => (b.convertedAmount ?? 0).compareTo(a.convertedAmount ?? 0),
+  );
+}
+
+List<_CategoryGroup> _groupByCategory(
+  List<SubSlice> convertedSubs,
+  double multiplier,
+) {
+  final counts = <String, int>{};
+  final amounts = <String, double>{};
+  for (final s in convertedSubs) {
+    final cat = (s.category ?? s.brand?.category ?? 'Other').trim();
+    final key = cat.isEmpty ? 'Other' : cat;
+    counts[key] = (counts[key] ?? 0) + 1;
+    amounts[key] = (amounts[key] ?? 0) + s.monthlyAmount * multiplier;
+  }
+  return [
+    for (final e in amounts.entries)
+      (category: e.key, count: counts[e.key]!, amount: e.value),
+  ]..sort((a, b) => b.amount.compareTo(a.amount));
+}
+
+class _EcosystemBreakdownSection extends StatelessWidget {
+  const _EcosystemBreakdownSection({
+    required this.groups,
+    required this.total,
+    required this.currency,
+  });
+
+  final List<_EcoGroup> groups;
+  final double total;
+  final String currency;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'analytics.ecosystem_title'.tr(),
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainer,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            children: [
+              for (final g in groups)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            switch (g.ecosystem) {
+                              SubEcosystem.domestic => Icons.home_work_outlined,
+                              SubEcosystem.overseasAiVps =>
+                                Icons.auto_awesome_rounded,
+                              SubEcosystem.overseasOther =>
+                                Icons.public_rounded,
+                            },
+                            size: 18,
+                            color: cs.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'ecosystem.${g.ecosystem.name}'.tr(),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            'analytics.subs_count'.plural(g.count),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '$currency${g.amount.toStringAsFixed(2)}',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: cs.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: total == 0 ? 0 : g.amount / total,
+                          minHeight: 5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CurrencyExposureSection extends StatelessWidget {
+  const _CurrencyExposureSection({
+    required this.groups,
+    required this.displayCurrency,
+    required this.totalInDisplay,
+  });
+
+  final List<_CurrencyExposure> groups;
+  final Currency displayCurrency;
+  final double totalInDisplay;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'analytics.currency_exposure_title'.tr(),
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Material(
+          color: cs.surfaceContainer,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < groups.length; i++) ...[
+                Builder(
+                  builder: (context) {
+                    final g = groups[i];
+                    final share =
+                        g.convertedAmount == null || totalInDisplay <= 0
+                        ? null
+                        : (g.convertedAmount! / totalInDisplay) * 100;
+                    return ListTile(
+                      dense: true,
+                      leading: CircleAvatar(
+                        radius: 16,
+                        backgroundColor: cs.primaryContainer,
+                        child: Text(
+                          g.billingCurrency.displaySymbol,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: cs.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        '${g.billingCurrency.label} (${g.billingCurrency.code})',
+                      ),
+                      subtitle: Text('analytics.subs_count'.plural(g.count)),
+                      trailing: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            '${g.billingCurrency.displaySymbol}${g.originalAmount.toStringAsFixed(2)}',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          if (g.billingCurrency != displayCurrency &&
+                              g.convertedAmount != null)
+                            Text(
+                              '≈ ${displayCurrency.displaySymbol}${g.convertedAmount!.toStringAsFixed(2)} (${share?.toStringAsFixed(1) ?? '0'}%)',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+                if (i < groups.length - 1) const Divider(height: 1),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CategoryBreakdownList extends StatelessWidget {
+  const _CategoryBreakdownList({
+    required this.groups,
+    required this.total,
+    required this.currency,
+  });
+
+  final List<_CategoryGroup> groups;
+  final double total;
+  final String currency;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          for (final g in groups)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          localizedCategoryLabel(g.category),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        'analytics.subs_count'.plural(g.count),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        '$currency${g.amount.toStringAsFixed(2)}',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: cs.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: total == 0 ? 0 : g.amount / total,
+                      minHeight: 5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

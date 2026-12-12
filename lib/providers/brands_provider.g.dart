@@ -75,7 +75,7 @@ final class BrandsProvider extends $AsyncNotifierProvider<Brands, List<Brand>> {
   Brands create() => Brands();
 }
 
-String _$brandsHash() => r'7e2ef10206303a9c80e491878ab37959549b938e';
+String _$brandsHash() => r'7fdf4d7cfc9a4ac35f1995647dadfcf400e25d3f';
 
 @JsonPersist()
 abstract class _$BrandsBase extends $AsyncNotifier<List<Brand>> {

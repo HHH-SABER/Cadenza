@@ -1,23 +1,28 @@
+import 'dart:ui';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 
 import '../config/router_config.dart';
 import '../models/billing.dart';
+import '../models/categories.dart';
 import '../models/money.dart';
 import '../models/settings_view_model.dart';
 import '../models/sub_slice.dart';
 import '../providers/app_lock.dart';
+import '../providers/exchange_rate_provider.dart';
 import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
 import '../providers/wrapped_provider.dart';
+import '../utils/app_theme.dart';
 import '../utils/billing_labels.dart';
 import '../utils/sub_filter.dart';
 import '../widgets/add_subs_dialog.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/display_currency_sheet.dart';
 import '../widgets/status_picker.dart';
 import '../widgets/sub_zilla_app_bar.dart';
 import '../widgets/wrapped/wrapped_art.dart';
@@ -142,18 +147,30 @@ class HomeScreen extends HookConsumerWidget {
       );
     }
 
-    // Totals in the main currency; subs without a rate are left out.
-    final converted = settings.inMain(slices.activeOnly);
+    // Totals in the user's preferred display currency; subs without a rate are left out.
+    final displayCurrency = settings.effectiveDisplayCurrency;
+    final converted = settings.inDisplay(slices.activeOnly);
     final activeSlices = converted.subs;
     final total = activeSlices.fold<double>(0, (a, b) => a + b.monthlyAmount);
     final sortedSlices = List<SubSlice>.from(activeSlices)
       ..sort((a, b) => b.monthlyAmount.compareTo(a.monthlyAmount));
     final mostExpensive = sortedSlices.isNotEmpty ? sortedSlices.first : null;
     final now = DateTime.now();
-    final upcoming = activeSlices.chargesBetween(
+    final upcomingEnd = DateTime(now.year, now.month, now.day + 6);
+    final upcoming = activeSlices.chargesBetween(now, upcomingEnd);
+    final upcomingUrgent = _collectUpcomingAlerts(
+      slices.activeOnly,
       now,
-      DateTime(now.year, now.month, now.day + 6),
+      upcomingEnd,
     );
+    final displayBudget = settings.monthlyBudget == null
+        ? null
+        : settings.convert(
+            settings.monthlyBudget!,
+            from: settings.currency,
+            to: displayCurrency,
+          );
+    final rateSync = ref.watch(exchangeRateSyncProvider);
 
     return SafeArea(
       bottom: false,
@@ -167,18 +184,33 @@ class HomeScreen extends HookConsumerWidget {
           _SummaryCard(
             total: showYearly ? total * 12 : total,
             monthlyTotal: total,
-            budget: settings.monthlyBudget,
+            budget: displayBudget,
             count: slices.activeOnly.length,
             mostExpensive: mostExpensive,
-            currencySymbol: settings.currency.symbol,
+            displayCurrency: displayCurrency,
+            showOriginalCurrency: settings.showOriginalCurrency,
             showYearly: showYearly,
             missingRates: converted.missing,
+            isRefreshingRates: rateSync.isRefreshing,
+            ratesUpdatedAt: settings.exchangeRatesUpdatedAt,
+            onPickDisplayCurrency: () =>
+                _showDisplayCurrencySheet(context, ref, settings),
+            onToggleOriginalCurrency: () => ref
+                .read(settingsControllerProvider.notifier)
+                .setShowOriginalCurrency(
+                  enabled: !settings.showOriginalCurrency,
+                ),
+            onRefreshRates: () => ref
+                .read(exchangeRateSyncProvider.notifier)
+                .refresh(force: true),
           ),
           const SizedBox(height: 8),
           _UpcomingCard(
             count: upcoming.count,
             total: upcoming.total,
-            currencySymbol: settings.currency.symbol,
+            currencySymbol: displayCurrency.displaySymbol,
+            urgentItems: upcomingUrgent,
+            settings: settings,
           ),
           const SizedBox(height: 8),
           // Toolbar: sort + monthly/yearly toggle
@@ -210,7 +242,10 @@ class HomeScreen extends HookConsumerWidget {
             fit: FlexFit.tight,
             child: filter.isActive
                 ? _FilteredList(
-                    slices: filter.apply(slices),
+                    slices: filter.apply(
+                      slices,
+                      defaultCurrency: settings.currency,
+                    ),
                     settings: settings,
                     showYearly: showYearly,
                   )
@@ -269,7 +304,7 @@ class _ActiveList extends ConsumerWidget {
           key: ValueKey(slice.id),
           slice: slice,
           index: index,
-          currencySymbol: settings.currencyOf(slice).symbol,
+          settings: settings,
           showYearly: showYearly,
         );
       },
@@ -398,7 +433,7 @@ class _ArchiveSheet extends StatelessWidget {
   }
 }
 
-/// Search field plus status chips, shown under the toolbar.
+/// Search field plus status & ecosystem chips, shown under the toolbar.
 class _SearchPanel extends HookWidget {
   const _SearchPanel({required this.filter, required this.onChanged});
 
@@ -409,6 +444,7 @@ class _SearchPanel extends HookWidget {
   Widget build(BuildContext context) {
     final controller = useTextEditingController(text: filter.query);
     const statuses = SubStatus.values;
+    const ecosystems = SubEcosystem.values;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
       child: Column(
@@ -432,26 +468,40 @@ class _SearchPanel extends HookWidget {
           const SizedBox(height: 8),
           SizedBox(
             height: 36,
-            child: ListView.separated(
+            child: ListView(
               scrollDirection: Axis.horizontal,
-              itemCount: statuses.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (_, i) {
-                final status = statuses[i];
-                final selected = filter.statuses.contains(status);
-                return FilterChip(
-                  label: Text('detail.status_${status.name}'.tr()),
-                  selected: selected,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (on) => onChanged(
-                    filter.copyWith(
-                      statuses: on
-                          ? {...filter.statuses, status}
-                          : ({...filter.statuses}..remove(status)),
+              children: [
+                for (final eco in ecosystems) ...[
+                  FilterChip(
+                    label: Text('ecosystem.${eco.name}'.tr()),
+                    selected: filter.ecosystems.contains(eco),
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (on) => onChanged(
+                      filter.copyWith(
+                        ecosystems: on
+                            ? {...filter.ecosystems, eco}
+                            : ({...filter.ecosystems}..remove(eco)),
+                      ),
                     ),
                   ),
-                );
-              },
+                  const SizedBox(width: 8),
+                ],
+                for (final status in statuses) ...[
+                  FilterChip(
+                    label: Text('detail.status_${status.name}'.tr()),
+                    selected: filter.statuses.contains(status),
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (on) => onChanged(
+                      filter.copyWith(
+                        statuses: on
+                            ? {...filter.statuses, status}
+                            : ({...filter.statuses}..remove(status)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ],
             ),
           ),
         ],
@@ -499,7 +549,7 @@ class _FilteredList extends StatelessWidget {
           key: ValueKey(slice.id),
           slice: slice,
           index: index,
-          currencySymbol: settings.currencyOf(slice).symbol,
+          settings: settings,
           showYearly: showYearly,
         );
       },
@@ -507,22 +557,69 @@ class _FilteredList extends StatelessWidget {
   }
 }
 
-/// Payments due in the next 7 days (today included); taps open the calendar.
+typedef _UpcomingAlertItem = ({
+  SubSlice slice,
+  DateTime dueDate,
+  int daysLeft,
+  bool overdue,
+});
+
+List<_UpcomingAlertItem> _collectUpcomingAlerts(
+  List<SubSlice> activeSubs,
+  DateTime now,
+  DateTime windowEnd,
+) {
+  final today = DateTime(now.year, now.month, now.day);
+  final endDay = DateTime(windowEnd.year, windowEnd.month, windowEnd.day);
+  final alerts = <_UpcomingAlertItem>[];
+  for (final sub in activeSubs) {
+    if (sub.isOverdue(now)) {
+      final due = sub.unpaidCharge(now) ?? today;
+      alerts.add((
+        slice: sub,
+        dueDate: due,
+        daysLeft: due.difference(today).inDays,
+        overdue: true,
+      ));
+      continue;
+    }
+    final next = sub.nextChargeDate(today);
+    final nextDay = DateTime(next.year, next.month, next.day);
+    if (!nextDay.isAfter(endDay)) {
+      alerts.add((
+        slice: sub,
+        dueDate: nextDay,
+        daysLeft: nextDay.difference(today).inDays,
+        overdue: false,
+      ));
+    }
+  }
+  alerts.sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
+  return alerts;
+}
+
+/// Payments due in the next 7 days (today included); shows urgent detail chips
+/// and opens the calendar on tap.
 class _UpcomingCard extends StatelessWidget {
   const _UpcomingCard({
     required this.count,
     required this.total,
     required this.currencySymbol,
+    required this.urgentItems,
+    required this.settings,
   });
 
   final int count;
   final double total;
   final String currencySymbol;
+  final List<_UpcomingAlertItem> urgentItems;
+  final SettingsViewModel settings;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final previewItems = urgentItems.take(3).toList();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Material(
@@ -533,38 +630,127 @@ class _UpcomingCard extends StatelessWidget {
           onTap: () => context.go(Routes.calendar.route),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.event_outlined,
-                  size: 20,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  'home.upcoming_title'.tr(),
-                  style: theme.textTheme.labelLarge,
-                ),
-                const Spacer(),
-                Text(
-                  'home.upcoming_count'.plural(count),
-                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                ),
-                if (count > 0) ...[
-                  const SizedBox(width: 10),
-                  Text(
-                    '$currencySymbol${total.toStringAsFixed(2)}',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
+                Row(
+                  children: [
+                    Icon(
+                      Icons.event_outlined,
+                      size: 20,
                       color: theme.colorScheme.primary,
                     ),
+                    const SizedBox(width: 10),
+                    Text(
+                      'home.upcoming_title'.tr(),
+                      style: theme.textTheme.labelLarge,
+                    ),
+                    const Spacer(),
+                    Text(
+                      'home.upcoming_count'.plural(count),
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                    if (count > 0) ...[
+                      const SizedBox(width: 10),
+                      Text(
+                        '$currencySymbol${total.toStringAsFixed(2)}',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right, size: 18, color: muted),
+                  ],
+                ),
+                if (previewItems.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final item in previewItems)
+                        _UpcomingItemChip(item: item, settings: settings),
+                    ],
                   ),
                 ],
-                const SizedBox(width: 4),
-                Icon(Icons.chevron_right, size: 18, color: muted),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UpcomingItemChip extends StatelessWidget {
+  const _UpcomingItemChip({required this.item, required this.settings});
+
+  final _UpcomingAlertItem item;
+  final SettingsViewModel settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final urgent = item.overdue || item.daysLeft <= 1;
+    final billing = settings.currencyOf(item.slice);
+    final display = settings.effectiveDisplayCurrency;
+    final converted = settings.toDisplay(item.slice.myAmount, billing);
+    final dueTag = item.overdue
+        ? 'home.overdue'.tr()
+        : switch (item.daysLeft) {
+            0 => 'home.renews_today_badge'.tr(),
+            1 => 'home.tomorrow'.tr(),
+            _ => 'home.days_left'.tr(args: ['${item.daysLeft}']),
+          };
+    final amountText = converted != null
+        ? '${display.displaySymbol}${converted.toStringAsFixed(2)}'
+        : '${billing.displaySymbol}${item.slice.myAmount.toStringAsFixed(2)}';
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () =>
+          context.push(Routes.subscription.route, extra: item.slice.id),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: urgent
+              ? kCoralAccent.withValues(alpha: 0.12)
+              : cs.surfaceContainerHighest.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: urgent
+                ? kCoralAccent.withValues(alpha: 0.35)
+                : cs.outline.withValues(alpha: 0.15),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              dueTag,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: urgent ? kCoralAccent : cs.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              item.slice.name,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              amountText,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -827,16 +1013,28 @@ class _WrappedCta extends StatelessWidget {
   }
 }
 
+Future<void> _showDisplayCurrencySheet(
+  BuildContext context,
+  WidgetRef ref,
+  SettingsViewModel settings,
+) => showDisplayCurrencySheet(context, ref, settings);
+
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({
     required this.total,
     required this.count,
     required this.mostExpensive,
-    required this.currencySymbol,
+    required this.displayCurrency,
+    required this.showOriginalCurrency,
     required this.showYearly,
     required this.missingRates,
     required this.monthlyTotal,
     required this.budget,
+    required this.isRefreshingRates,
+    required this.ratesUpdatedAt,
+    required this.onPickDisplayCurrency,
+    required this.onToggleOriginalCurrency,
+    required this.onRefreshRates,
   });
 
   /// Monthly total and budget, for the budget bar (always monthly).
@@ -845,14 +1043,21 @@ class _SummaryCard extends StatelessWidget {
   final double total;
   final int count;
   final SubSlice? mostExpensive;
-  final String currencySymbol;
+  final Currency displayCurrency;
+  final bool showOriginalCurrency;
   final bool showYearly;
+  final bool isRefreshingRates;
+  final DateTime? ratesUpdatedAt;
+  final VoidCallback onPickDisplayCurrency;
+  final VoidCallback onToggleOriginalCurrency;
+  final VoidCallback onRefreshRates;
 
   /// Currencies without an exchange rate; their subs aren't in [total].
   final List<Currency> missingRates;
 
   @override
   Widget build(BuildContext context) {
+    final currencySymbol = displayCurrency.displaySymbol;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12),
       padding: const EdgeInsets.all(16),
@@ -872,44 +1077,164 @@ class _SummaryCard extends StatelessWidget {
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    showYearly
-                        ? 'home.total_spending_yearly'.tr()
-                        : 'home.total_spending'.tr(),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: Colors.white70),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$currencySymbol${total.toStringAsFixed(2)}',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      showYearly
+                          ? 'home.total_spending_yearly'.tr()
+                          : 'home.total_spending'.tr(),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: Colors.white70),
                     ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '$currencySymbol${total.toStringAsFixed(2)}',
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: onPickDisplayCurrency,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white24,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${displayCurrency.code} ${displayCurrency.displaySymbol}',
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                              const SizedBox(width: 2),
+                              const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 14,
+                                color: Colors.white,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        onTap: onToggleOriginalCurrency,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: showOriginalCurrency
+                                ? Colors.white
+                                : Colors.white24,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            showOriginalCurrency
+                                ? 'currency.original_first'.tr()
+                                : 'currency.converted_first'.tr(),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: showOriginalCurrency
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white24,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'home.active_count'.tr(args: [count.toString()]),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: isRefreshingRates ? null : onRefreshRates,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: isRefreshingRates
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Tooltip(
+                                  message: ratesUpdatedAt == null
+                                      ? 'rates.refresh_now'.tr()
+                                      : 'rates.updated_at'.tr(
+                                          args: [
+                                            DateFormat.Hm().format(
+                                              ratesUpdatedAt!.toLocal(),
+                                            ),
+                                          ],
+                                        ),
+                                  child: const Icon(
+                                    Icons.sync_rounded,
+                                    size: 16,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'home.active_count'.tr(args: [count.toString()]),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
               ),
             ],
           ),
@@ -941,11 +1266,14 @@ class _SummaryCard extends StatelessWidget {
                       context,
                     ).textTheme.bodySmall?.copyWith(color: Colors.white70),
                   ),
-                  Text(
-                    '${mostExpensive!.name} ($currencySymbol${mostExpensive!.amount.toStringAsFixed(2)}${mostExpensive!.shortCycleLabel})',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
+                  Flexible(
+                    child: Text(
+                      '${mostExpensive!.name} ($currencySymbol${mostExpensive!.amount.toStringAsFixed(2)}${mostExpensive!.shortCycleLabel})',
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -963,23 +1291,53 @@ class _CompactSubscriptionTile extends ConsumerWidget {
     super.key,
     required this.slice,
     required this.index,
-    required this.currencySymbol,
+    required this.settings,
     required this.showYearly,
   });
 
   final SubSlice slice;
   final int index;
-  final String currencySymbol;
+  final SettingsViewModel settings;
   final bool showYearly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Your share when the cost is split.
-    final monthly = slice.monthlyAmount / slice.people;
-    final displayAmount = showYearly ? monthly * 12 : monthly;
+    final billingCurrency = settings.currencyOf(slice);
+    final displayCurrency = settings.effectiveDisplayCurrency;
+    final monthlyOriginal = slice.monthlyAmount / slice.people;
+    final originalDisplayAmount =
+        showYearly ? monthlyOriginal * 12 : monthlyOriginal;
+    final convertedMonthly = settings.toDisplay(monthlyOriginal, billingCurrency);
+    final convertedDisplayAmount = convertedMonthly == null
+        ? null
+        : (showYearly ? convertedMonthly * 12 : convertedMonthly);
     final displaySuffix = showYearly
         ? 'frequency.short.yearly'.tr()
         : 'frequency.short.monthly'.tr();
+    final isCrossCurrency = billingCurrency != displayCurrency;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+
+    String primaryAmountText;
+    String? secondaryAmountText;
+    if (!isCrossCurrency) {
+      primaryAmountText =
+          '${billingCurrency.displaySymbol}${originalDisplayAmount.toStringAsFixed(2)}$displaySuffix';
+    } else if (settings.showOriginalCurrency) {
+      primaryAmountText =
+          '${billingCurrency.displaySymbol}${originalDisplayAmount.toStringAsFixed(2)}$displaySuffix';
+      secondaryAmountText = convertedDisplayAmount != null
+          ? '≈ ${displayCurrency.displaySymbol}${convertedDisplayAmount.toStringAsFixed(2)}$displaySuffix'
+          : 'rates.missing_badge'.tr();
+    } else {
+      primaryAmountText = convertedDisplayAmount != null
+          ? '${displayCurrency.displaySymbol}${convertedDisplayAmount.toStringAsFixed(2)}$displaySuffix'
+          : '${billingCurrency.displaySymbol}${originalDisplayAmount.toStringAsFixed(2)}$displaySuffix';
+      secondaryAmountText = convertedDisplayAmount != null
+          ? '${billingCurrency.displaySymbol}${originalDisplayAmount.toStringAsFixed(2)}$displaySuffix'
+          : 'rates.missing_badge'.tr();
+    }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -990,12 +1348,10 @@ class _CompactSubscriptionTile extends ConsumerWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainer,
+            color: cs.surfaceContainer,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: Theme.of(
-                context,
-              ).colorScheme.outline.withValues(alpha: 0.2),
+              color: cs.outline.withValues(alpha: 0.2),
             ),
           ),
           child: Row(
@@ -1011,7 +1367,7 @@ class _CompactSubscriptionTile extends ConsumerWidget {
                         Flexible(
                           child: Text(
                             slice.name,
-                            style: Theme.of(context).textTheme.labelLarge,
+                            style: theme.textTheme.labelLarge,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1049,8 +1405,8 @@ class _CompactSubscriptionTile extends ConsumerWidget {
                                 slice.cycleLabel,
                               ],
                             ),
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: cs.onSurfaceVariant,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1063,16 +1419,32 @@ class _CompactSubscriptionTile extends ConsumerWidget {
                 Icon(
                   Icons.group_outlined,
                   size: 16,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: cs.onSurfaceVariant,
                 ),
                 const SizedBox(width: 4),
               ],
-              Text(
-                '$currencySymbol${displayAmount.toStringAsFixed(2)}$displaySuffix',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    primaryAmountText,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: cs.primary,
+                    ),
+                  ),
+                  if (secondaryAmountText != null)
+                    Text(
+                      secondaryAmountText,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 10.5,
+                        color: convertedDisplayAmount == null
+                            ? cs.error
+                            : cs.onSurfaceVariant,
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
@@ -1085,38 +1457,40 @@ class _CompactSubscriptionTile extends ConsumerWidget {
 class _SortButton extends ConsumerWidget {
   const _SortButton();
 
-  static const _glassSettings = LiquidGlassSettings(
-    thickness: 18,
-    lightIntensity: 0.45,
-    refractiveIndex: 1.15,
-  );
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _showSheet(context, ref),
-      child: LiquidGlass.withOwnLayer(
-        shape: const LiquidRoundedSuperellipse(borderRadius: 20),
-        settings: _glassSettings,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.sort,
-                size: 16,
-                color: Theme.of(context).colorScheme.onSurface,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerHigh.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: cs.outlineVariant.withValues(alpha: 0.45),
               ),
-              const SizedBox(width: 6),
-              Text(
-                'home.sort'.tr(),
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.sort, size: 16, color: cs.onSurface),
+                  const SizedBox(width: 6),
+                  Text(
+                    'home.sort'.tr(),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelMedium?.copyWith(color: cs.onSurface),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1194,20 +1568,9 @@ class _LiquidGlassSegmentedControl extends StatelessWidget {
   final bool showYearly;
   final VoidCallback onToggle;
 
-  static const _bgSettings = LiquidGlassSettings(
-    blur: 3,
-    thickness: 12,
-    lightIntensity: 0.25,
-    refractiveIndex: 1.08,
-  );
-
-  static const _thumbSettings = LiquidGlassSettings(
-    blur: 6,
-    refractiveIndex: 1.15,
-  );
-
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onToggle,
@@ -1218,11 +1581,22 @@ class _LiquidGlassSegmentedControl extends StatelessWidget {
             // Drives Stack width
             Opacity(opacity: 0, child: _LabelsRow(showYearly: showYearly)),
             // Background glass
-            const Positioned.fill(
-              child: LiquidGlass.withOwnLayer(
-                shape: LiquidRoundedSuperellipse(borderRadius: 17),
-                settings: _bgSettings,
-                child: SizedBox.expand(),
+            Positioned.fill(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(17),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(17),
+                      border: Border.all(
+                        color: cs.outlineVariant.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
               ),
             ),
             // Animated sliding thumb
@@ -1233,14 +1607,16 @@ class _LiquidGlassSegmentedControl extends StatelessWidget {
                 alignment: showYearly
                     ? Alignment.centerRight
                     : Alignment.centerLeft,
-                child: const FractionallySizedBox(
+                child: FractionallySizedBox(
                   widthFactor: 0.5,
                   child: Padding(
-                    padding: EdgeInsets.all(2),
-                    child: LiquidGlass.withOwnLayer(
-                      shape: LiquidRoundedSuperellipse(borderRadius: 14),
-                      settings: _thumbSettings,
-                      child: SizedBox.expand(),
+                    padding: const EdgeInsets.all(2),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: cs.surface.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const SizedBox.expand(),
                     ),
                   ),
                 ),

@@ -23,6 +23,17 @@ _SettingsViewModel _$SettingsViewModelFromJson(Map<String, dynamic> json) =>
       exchangeRates: json['exchangeRates'] == null
           ? const <Currency, double>{}
           : const ExchangeRatesConverter().fromJson(json['exchangeRates']),
+      displayCurrency: $enumDecodeNullable(
+        _$CurrencyEnumMap,
+        json['displayCurrency'],
+        unknownValue: JsonKey.nullForUndefinedEnumValue,
+      ),
+      showOriginalCurrency: json['showOriginalCurrency'] as bool? ?? false,
+      exchangeRatesUpdatedAt: json['exchangeRatesUpdatedAt'] == null
+          ? null
+          : DateTime.parse(json['exchangeRatesUpdatedAt'] as String),
+      exchangeRatesSource: json['exchangeRatesSource'] as String?,
+      autoFetchExchangeRates: json['autoFetchExchangeRates'] as bool? ?? true,
       monthlyBudget: const PositiveDoubleConverter().fromJson(
         json['monthlyBudget'],
       ),
@@ -47,6 +58,11 @@ Map<String, dynamic> _$SettingsViewModelToJson(
   'exchangeRates': const ExchangeRatesConverter().toJson(
     instance.exchangeRates,
   ),
+  'displayCurrency': _$CurrencyEnumMap[instance.displayCurrency],
+  'showOriginalCurrency': instance.showOriginalCurrency,
+  'exchangeRatesUpdatedAt': instance.exchangeRatesUpdatedAt?.toIso8601String(),
+  'exchangeRatesSource': instance.exchangeRatesSource,
+  'autoFetchExchangeRates': instance.autoFetchExchangeRates,
   'monthlyBudget': const PositiveDoubleConverter().toJson(
     instance.monthlyBudget,
   ),
@@ -71,4 +87,9 @@ const _$CurrencyEnumMap = {
   Currency.jpy: 'jpy',
   Currency.cad: 'cad',
   Currency.aud: 'aud',
+  Currency.cny: 'cny',
+  Currency.hkd: 'hkd',
+  Currency.twd: 'twd',
+  Currency.sgd: 'sgd',
+  Currency.krw: 'krw',
 };

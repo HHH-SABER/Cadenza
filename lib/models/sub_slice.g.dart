@@ -123,4 +123,9 @@ const _$CurrencyEnumMap = {
   Currency.jpy: 'jpy',
   Currency.cad: 'cad',
   Currency.aud: 'aud',
+  Currency.cny: 'cny',
+  Currency.hkd: 'hkd',
+  Currency.twd: 'twd',
+  Currency.sgd: 'sgd',
+  Currency.krw: 'krw',
 };

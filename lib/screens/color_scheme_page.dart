@@ -9,9 +9,10 @@ import '../widgets/color_scheme_picker.dart';
 import '../widgets/floating_sub_card.dart';
 
 class ColorSchemePage extends ConsumerWidget {
-  const ColorSchemePage({super.key, this.pageOffset = 0.0});
+  const ColorSchemePage({super.key, this.pageOffset = 0.0, this.onNext});
 
   final double pageOffset;
+  final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -140,7 +141,30 @@ class ColorSchemePage extends ConsumerWidget {
               .read(settingsControllerProvider.notifier)
               .updateColorScheme(s),
         ),
-        const SizedBox(height: 32),
+        if (onNext != null) ...[
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: FilledButton(
+              onPressed: onNext,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: Text(
+                'common.next'.tr(),
+                style: textTheme.titleSmall?.copyWith(
+                  color: cs.onPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ] else
+          const SizedBox(height: 32),
       ],
     );
   }

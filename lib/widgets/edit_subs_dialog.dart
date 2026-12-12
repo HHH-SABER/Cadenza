@@ -4,11 +4,19 @@ import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../models/brand.dart';
+import '../models/categories.dart';
+import '../models/money.dart';
+import '../models/settings_view_model.dart';
 import '../models/sub_slice.dart';
 import '../providers/brands_provider.dart';
+import '../providers/exchange_rate_provider.dart';
+import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
+import '../utils/brand_utils.dart';
 import '../utils/color_palette.dart';
 import 'brand_logo.dart';
+import 'exchange_rate_dialog.dart';
+import 'live_conversion_banner.dart';
 
 class EditSubsDialog extends HookConsumerWidget {
   const EditSubsDialog({required this.slice, super.key});
@@ -21,9 +29,26 @@ class EditSubsDialog extends HookConsumerWidget {
     final nameCtrl = useTextEditingController(text: slice.name);
     final amountCtrl = useTextEditingController(text: slice.amount.toString());
     final brandFocusNode = useFocusNode();
+    useListenable(amountCtrl);
 
     final draftSlice = useState<SubSlice>(slice);
     final theme = Theme.of(context);
+    final settings = ref.watch(settingsControllerProvider).asData?.value;
+    final rateSync = ref.watch(exchangeRateSyncProvider);
+    final previewCurrencyState = useState<Currency?>(null);
+    final billingCurrency = settings == null
+        ? Currency.usd
+        : settings.currencyOf(draftSlice.value);
+    final previewCurrency =
+        previewCurrencyState.value ??
+        (settings == null
+            ? Currency.cny
+            : (billingCurrency == Currency.cny
+                  ? settings.effectiveDisplayCurrency
+                  : (settings.displayCurrency ??
+                        (settings.currency == billingCurrency
+                            ? Currency.cny
+                            : settings.currency))));
 
     Future<void> openCustomColorPicker() async {
       var tempColor = Color(draftSlice.value.color);
@@ -156,15 +181,29 @@ class EditSubsDialog extends HookConsumerWidget {
                         if (textEditingValue.text.trim().isEmpty) {
                           return const Iterable<Brand>.empty();
                         }
-                        final query = textEditingValue.text.toLowerCase();
+                        final query = textEditingValue.text;
                         return allBrands.where(
-                          (option) => option.text.toLowerCase().contains(query),
+                          (option) => option.matchesQuery(query),
                         );
                       },
                       onSelected: (selection) {
+                        final accent = selection.brandAccentColor;
+                        final defaultCurr =
+                            Currency.fromCode(selection.defaultCurrency);
+                        final pickedCurrency = settings == null
+                            ? draftSlice.value.currency
+                            : (defaultCurr == null ||
+                                      defaultCurr == settings.currency
+                                  ? null
+                                  : defaultCurr);
                         draftSlice.value = draftSlice.value.copyWith(
                           brand: selection,
                           name: selection.text,
+                          category:
+                              selection.category ?? draftSlice.value.category,
+                          color:
+                              accent?.toARGB32() ?? draftSlice.value.color,
+                          currency: pickedCurrency,
                         );
                         nameCtrl.value = TextEditingValue(
                           text: selection.text,
@@ -250,7 +289,12 @@ class EditSubsDialog extends HookConsumerWidget {
                                         ? Text(
                                             [
                                               if (option.category != null)
-                                                option.category!,
+                                                localizedCategoryLabel(
+                                                  option.category!,
+                                                ),
+                                              if (option.defaultCurrency !=
+                                                  null)
+                                                option.defaultCurrency!,
                                               if (option.country != null)
                                                 option.country!,
                                             ].join(' • '),
@@ -276,19 +320,98 @@ class EditSubsDialog extends HookConsumerWidget {
                       ),
                       decoration: InputDecoration(
                         labelText: 'dialogs.amount_label'.tr(),
+                        prefixText: '${billingCurrency.displaySymbol} ',
                         prefixIcon: const Icon(Icons.payments_outlined),
+                        suffixIcon: settings == null
+                            ? null
+                            : Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<Currency>(
+                                    value: billingCurrency,
+                                    isDense: true,
+                                    items: [
+                                      for (final c in Currency.values)
+                                        DropdownMenuItem(
+                                          value: c,
+                                          child: Text(c.code),
+                                        ),
+                                    ],
+                                    onChanged: (c) async {
+                                      if (c == null) return;
+                                      final picked = c == settings.currency
+                                          ? null
+                                          : c;
+                                      draftSlice.value = draftSlice.value
+                                          .copyWith(currency: picked);
+                                      if (picked != null &&
+                                          !settings.hasRate(picked)) {
+                                        await ref
+                                            .read(
+                                              exchangeRateSyncProvider.notifier,
+                                            )
+                                            .refresh(requiredCurrency: picked);
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                        suffixIconConstraints: const BoxConstraints(),
                         isDense: true,
                       ),
                       validator: (v) {
                         final d = double.tryParse(
                           (v ?? '').replaceAll(',', '.'),
                         );
-                        if (d == null || d < 0) {
+                        if (d == null || !d.isFinite || d < 0) {
                           return 'dialogs.invalid_number'.tr();
                         }
                         return null;
                       },
                     ),
+                    if (settings != null && billingCurrency != previewCurrency)
+                      LiveConversionBanner(
+                        amountText: amountCtrl.text,
+                        billingCurrency: billingCurrency,
+                        previewCurrency: previewCurrency,
+                        settings: settings,
+                        isRefreshing: rateSync.isRefreshing,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        onCyclePreviewCurrency: () {
+                          previewCurrencyState.value = nextPreviewCurrency(
+                            current: previewCurrency,
+                            billingCurrency: billingCurrency,
+                            settings: settings,
+                          );
+                        },
+                        onRefreshRates: () => ref
+                            .read(exchangeRateSyncProvider.notifier)
+                            .refresh(force: true),
+                        onEditRate: () async {
+                          final targetForEdit =
+                              billingCurrency == settings.currency
+                              ? previewCurrency
+                              : billingCurrency;
+                          final edit = await showExchangeRateDialog(
+                            context,
+                            from: targetForEdit,
+                            main: settings.currency,
+                            current: settings.rateFor(targetForEdit),
+                          );
+                          if (edit is RateSet) {
+                            ref
+                                .read(settingsControllerProvider.notifier)
+                                .setExchangeRate(targetForEdit, edit.rate);
+                          } else if (edit is RateRemoved) {
+                            ref
+                                .read(settingsControllerProvider.notifier)
+                                .setExchangeRate(targetForEdit, null);
+                          }
+                        },
+                      ),
                     ListTile(
                       onTap: () async {
                         final pickedDate = await showDatePicker(

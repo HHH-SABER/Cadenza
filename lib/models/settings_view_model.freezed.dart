@@ -17,9 +17,16 @@ T _$identity<T>(T value) => value;
 mixin _$SettingsViewModel {
 
  ThemeMode get theme; Currency get currency;@Uint8ListConverter() Uint8List? get profilePicture; String? get userName; String? get email; bool? get isFirstTime;@FlexSchemeConverter() FlexScheme get colorScheme;/// Reminder time of day, in minutes after midnight.
- int get reminderMinutes;/// User-entered rates: how many units of [currency] one unit of each
-/// other currency is worth. Never fetched, so the app stays offline.
-@ExchangeRatesConverter() Map<Currency, double> get exchangeRates;/// Monthly spending limit in the main currency; null = no budget.
+ int get reminderMinutes;/// User-entered or live-fetched rates: how many units of [currency] one
+/// unit of each other currency is worth.
+@ExchangeRatesConverter() Map<Currency, double> get exchangeRates;/// Preferred display currency for totals, charts, and converted previews;
+/// null means follow the main accounting [currency].
+@JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue) Currency? get displayCurrency;/// Whether subscription list rows emphasize the original billing currency
+/// first and show the converted display currency underneath.
+ bool get showOriginalCurrency;/// Timestamp of the last successful live exchange rate refresh.
+ DateTime? get exchangeRatesUpdatedAt;/// Provider label of the last live exchange rate refresh.
+ String? get exchangeRatesSource;/// Whether the app automatically refreshes live rates in the background.
+ bool get autoFetchExchangeRates;/// Monthly spending limit in the main currency; null = no budget.
 @PositiveDoubleConverter() double? get monthlyBudget;/// Ask for the device lock / biometrics to open the app.
  bool get appLock;/// User-added categories, after the built-in ones.
 @StringListConverter() List<String> get customCategories;/// Last Wrapped year auto-opened.
@@ -37,20 +44,20 @@ $SettingsViewModelCopyWith<SettingsViewModel> get copyWith => _$SettingsViewMode
 @override
 bool operator ==(Object other) {
   final _this = this as SettingsViewModel;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SettingsViewModel&&(identical(other.theme, _this.theme) || other.theme == _this.theme)&&(identical(other.currency, _this.currency) || other.currency == _this.currency)&&const DeepCollectionEquality().equals(other.profilePicture, _this.profilePicture)&&(identical(other.userName, _this.userName) || other.userName == _this.userName)&&(identical(other.email, _this.email) || other.email == _this.email)&&(identical(other.isFirstTime, _this.isFirstTime) || other.isFirstTime == _this.isFirstTime)&&(identical(other.colorScheme, _this.colorScheme) || other.colorScheme == _this.colorScheme)&&(identical(other.reminderMinutes, _this.reminderMinutes) || other.reminderMinutes == _this.reminderMinutes)&&const DeepCollectionEquality().equals(other.exchangeRates, _this.exchangeRates)&&(identical(other.monthlyBudget, _this.monthlyBudget) || other.monthlyBudget == _this.monthlyBudget)&&(identical(other.appLock, _this.appLock) || other.appLock == _this.appLock)&&const DeepCollectionEquality().equals(other.customCategories, _this.customCategories)&&(identical(other.wrappedSeenYear, _this.wrappedSeenYear) || other.wrappedSeenYear == _this.wrappedSeenYear));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SettingsViewModel&&(identical(other.theme, _this.theme) || other.theme == _this.theme)&&(identical(other.currency, _this.currency) || other.currency == _this.currency)&&const DeepCollectionEquality().equals(other.profilePicture, _this.profilePicture)&&(identical(other.userName, _this.userName) || other.userName == _this.userName)&&(identical(other.email, _this.email) || other.email == _this.email)&&(identical(other.isFirstTime, _this.isFirstTime) || other.isFirstTime == _this.isFirstTime)&&(identical(other.colorScheme, _this.colorScheme) || other.colorScheme == _this.colorScheme)&&(identical(other.reminderMinutes, _this.reminderMinutes) || other.reminderMinutes == _this.reminderMinutes)&&const DeepCollectionEquality().equals(other.exchangeRates, _this.exchangeRates)&&(identical(other.displayCurrency, _this.displayCurrency) || other.displayCurrency == _this.displayCurrency)&&(identical(other.showOriginalCurrency, _this.showOriginalCurrency) || other.showOriginalCurrency == _this.showOriginalCurrency)&&(identical(other.exchangeRatesUpdatedAt, _this.exchangeRatesUpdatedAt) || other.exchangeRatesUpdatedAt == _this.exchangeRatesUpdatedAt)&&(identical(other.exchangeRatesSource, _this.exchangeRatesSource) || other.exchangeRatesSource == _this.exchangeRatesSource)&&(identical(other.autoFetchExchangeRates, _this.autoFetchExchangeRates) || other.autoFetchExchangeRates == _this.autoFetchExchangeRates)&&(identical(other.monthlyBudget, _this.monthlyBudget) || other.monthlyBudget == _this.monthlyBudget)&&(identical(other.appLock, _this.appLock) || other.appLock == _this.appLock)&&const DeepCollectionEquality().equals(other.customCategories, _this.customCategories)&&(identical(other.wrappedSeenYear, _this.wrappedSeenYear) || other.wrappedSeenYear == _this.wrappedSeenYear));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as SettingsViewModel;
-  return Object.hash(runtimeType,_this.theme,_this.currency,const DeepCollectionEquality().hash(_this.profilePicture),_this.userName,_this.email,_this.isFirstTime,_this.colorScheme,_this.reminderMinutes,const DeepCollectionEquality().hash(_this.exchangeRates),_this.monthlyBudget,_this.appLock,const DeepCollectionEquality().hash(_this.customCategories),_this.wrappedSeenYear);
+  return Object.hash(runtimeType,_this.theme,_this.currency,const DeepCollectionEquality().hash(_this.profilePicture),_this.userName,_this.email,_this.isFirstTime,_this.colorScheme,_this.reminderMinutes,const DeepCollectionEquality().hash(_this.exchangeRates),_this.displayCurrency,_this.showOriginalCurrency,_this.exchangeRatesUpdatedAt,_this.exchangeRatesSource,_this.autoFetchExchangeRates,_this.monthlyBudget,_this.appLock,const DeepCollectionEquality().hash(_this.customCategories),_this.wrappedSeenYear);
 }
 
 @override
 String toString() {
   final _this = this as SettingsViewModel;
-  return 'SettingsViewModel(theme: ${_this.theme}, currency: ${_this.currency}, profilePicture: ${_this.profilePicture}, userName: ${_this.userName}, email: ${_this.email}, isFirstTime: ${_this.isFirstTime}, colorScheme: ${_this.colorScheme}, reminderMinutes: ${_this.reminderMinutes}, exchangeRates: ${_this.exchangeRates}, monthlyBudget: ${_this.monthlyBudget}, appLock: ${_this.appLock}, customCategories: ${_this.customCategories}, wrappedSeenYear: ${_this.wrappedSeenYear})';
+  return 'SettingsViewModel(theme: ${_this.theme}, currency: ${_this.currency}, profilePicture: ${_this.profilePicture}, userName: ${_this.userName}, email: ${_this.email}, isFirstTime: ${_this.isFirstTime}, colorScheme: ${_this.colorScheme}, reminderMinutes: ${_this.reminderMinutes}, exchangeRates: ${_this.exchangeRates}, displayCurrency: ${_this.displayCurrency}, showOriginalCurrency: ${_this.showOriginalCurrency}, exchangeRatesUpdatedAt: ${_this.exchangeRatesUpdatedAt}, exchangeRatesSource: ${_this.exchangeRatesSource}, autoFetchExchangeRates: ${_this.autoFetchExchangeRates}, monthlyBudget: ${_this.monthlyBudget}, appLock: ${_this.appLock}, customCategories: ${_this.customCategories}, wrappedSeenYear: ${_this.wrappedSeenYear})';
 }
 
 
@@ -61,7 +68,7 @@ abstract mixin class $SettingsViewModelCopyWith<$Res>  {
   factory $SettingsViewModelCopyWith(SettingsViewModel value, $Res Function(SettingsViewModel) _then) = _$SettingsViewModelCopyWithImpl;
 @useResult
 $Res call({
- ThemeMode theme, Currency currency,@Uint8ListConverter() Uint8List? profilePicture, String? userName, String? email, bool? isFirstTime,@FlexSchemeConverter() FlexScheme colorScheme, int reminderMinutes,@ExchangeRatesConverter() Map<Currency, double> exchangeRates,@PositiveDoubleConverter() double? monthlyBudget, bool appLock,@StringListConverter() List<String> customCategories, int? wrappedSeenYear
+ ThemeMode theme, Currency currency,@Uint8ListConverter() Uint8List? profilePicture, String? userName, String? email, bool? isFirstTime,@FlexSchemeConverter() FlexScheme colorScheme, int reminderMinutes,@ExchangeRatesConverter() Map<Currency, double> exchangeRates,@JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue) Currency? displayCurrency, bool showOriginalCurrency, DateTime? exchangeRatesUpdatedAt, String? exchangeRatesSource, bool autoFetchExchangeRates,@PositiveDoubleConverter() double? monthlyBudget, bool appLock,@StringListConverter() List<String> customCategories, int? wrappedSeenYear
 });
 
 
@@ -78,7 +85,7 @@ class _$SettingsViewModelCopyWithImpl<$Res>
 
 /// Create a copy of SettingsViewModel
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? theme = null,Object? currency = null,Object? profilePicture = freezed,Object? userName = freezed,Object? email = freezed,Object? isFirstTime = freezed,Object? colorScheme = null,Object? reminderMinutes = null,Object? exchangeRates = null,Object? monthlyBudget = freezed,Object? appLock = null,Object? customCategories = null,Object? wrappedSeenYear = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? theme = null,Object? currency = null,Object? profilePicture = freezed,Object? userName = freezed,Object? email = freezed,Object? isFirstTime = freezed,Object? colorScheme = null,Object? reminderMinutes = null,Object? exchangeRates = null,Object? displayCurrency = freezed,Object? showOriginalCurrency = null,Object? exchangeRatesUpdatedAt = freezed,Object? exchangeRatesSource = freezed,Object? autoFetchExchangeRates = null,Object? monthlyBudget = freezed,Object? appLock = null,Object? customCategories = null,Object? wrappedSeenYear = freezed,}) {
   return _then(SettingsViewModel(
 theme: null == theme ? _self.theme : theme // ignore: cast_nullable_to_non_nullable
 as ThemeMode,currency: null == currency ? _self.currency : currency // ignore: cast_nullable_to_non_nullable
@@ -89,7 +96,12 @@ as String?,isFirstTime: freezed == isFirstTime ? _self.isFirstTime : isFirstTime
 as bool?,colorScheme: null == colorScheme ? _self.colorScheme : colorScheme // ignore: cast_nullable_to_non_nullable
 as FlexScheme,reminderMinutes: null == reminderMinutes ? _self.reminderMinutes : reminderMinutes // ignore: cast_nullable_to_non_nullable
 as int,exchangeRates: null == exchangeRates ? _self.exchangeRates : exchangeRates // ignore: cast_nullable_to_non_nullable
-as Map<Currency, double>,monthlyBudget: freezed == monthlyBudget ? _self.monthlyBudget : monthlyBudget // ignore: cast_nullable_to_non_nullable
+as Map<Currency, double>,displayCurrency: freezed == displayCurrency ? _self.displayCurrency : displayCurrency // ignore: cast_nullable_to_non_nullable
+as Currency?,showOriginalCurrency: null == showOriginalCurrency ? _self.showOriginalCurrency : showOriginalCurrency // ignore: cast_nullable_to_non_nullable
+as bool,exchangeRatesUpdatedAt: freezed == exchangeRatesUpdatedAt ? _self.exchangeRatesUpdatedAt : exchangeRatesUpdatedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,exchangeRatesSource: freezed == exchangeRatesSource ? _self.exchangeRatesSource : exchangeRatesSource // ignore: cast_nullable_to_non_nullable
+as String?,autoFetchExchangeRates: null == autoFetchExchangeRates ? _self.autoFetchExchangeRates : autoFetchExchangeRates // ignore: cast_nullable_to_non_nullable
+as bool,monthlyBudget: freezed == monthlyBudget ? _self.monthlyBudget : monthlyBudget // ignore: cast_nullable_to_non_nullable
 as double?,appLock: null == appLock ? _self.appLock : appLock // ignore: cast_nullable_to_non_nullable
 as bool,customCategories: null == customCategories ? _self.customCategories : customCategories // ignore: cast_nullable_to_non_nullable
 as List<String>,wrappedSeenYear: freezed == wrappedSeenYear ? _self.wrappedSeenYear : wrappedSeenYear // ignore: cast_nullable_to_non_nullable
@@ -178,10 +190,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( ThemeMode theme,  Currency currency, @Uint8ListConverter()  Uint8List? profilePicture,  String? userName,  String? email,  bool? isFirstTime, @FlexSchemeConverter()  FlexScheme colorScheme,  int reminderMinutes, @ExchangeRatesConverter()  Map<Currency, double> exchangeRates, @PositiveDoubleConverter()  double? monthlyBudget,  bool appLock, @StringListConverter()  List<String> customCategories,  int? wrappedSeenYear)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( ThemeMode theme,  Currency currency, @Uint8ListConverter()  Uint8List? profilePicture,  String? userName,  String? email,  bool? isFirstTime, @FlexSchemeConverter()  FlexScheme colorScheme,  int reminderMinutes, @ExchangeRatesConverter()  Map<Currency, double> exchangeRates, @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue)  Currency? displayCurrency,  bool showOriginalCurrency,  DateTime? exchangeRatesUpdatedAt,  String? exchangeRatesSource,  bool autoFetchExchangeRates, @PositiveDoubleConverter()  double? monthlyBudget,  bool appLock, @StringListConverter()  List<String> customCategories,  int? wrappedSeenYear)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _SettingsViewModel() when $default != null:
-return $default(_that.theme,_that.currency,_that.profilePicture,_that.userName,_that.email,_that.isFirstTime,_that.colorScheme,_that.reminderMinutes,_that.exchangeRates,_that.monthlyBudget,_that.appLock,_that.customCategories,_that.wrappedSeenYear);case _:
+return $default(_that.theme,_that.currency,_that.profilePicture,_that.userName,_that.email,_that.isFirstTime,_that.colorScheme,_that.reminderMinutes,_that.exchangeRates,_that.displayCurrency,_that.showOriginalCurrency,_that.exchangeRatesUpdatedAt,_that.exchangeRatesSource,_that.autoFetchExchangeRates,_that.monthlyBudget,_that.appLock,_that.customCategories,_that.wrappedSeenYear);case _:
   return orElse();
 
 }
@@ -199,10 +211,10 @@ return $default(_that.theme,_that.currency,_that.profilePicture,_that.userName,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( ThemeMode theme,  Currency currency, @Uint8ListConverter()  Uint8List? profilePicture,  String? userName,  String? email,  bool? isFirstTime, @FlexSchemeConverter()  FlexScheme colorScheme,  int reminderMinutes, @ExchangeRatesConverter()  Map<Currency, double> exchangeRates, @PositiveDoubleConverter()  double? monthlyBudget,  bool appLock, @StringListConverter()  List<String> customCategories,  int? wrappedSeenYear)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( ThemeMode theme,  Currency currency, @Uint8ListConverter()  Uint8List? profilePicture,  String? userName,  String? email,  bool? isFirstTime, @FlexSchemeConverter()  FlexScheme colorScheme,  int reminderMinutes, @ExchangeRatesConverter()  Map<Currency, double> exchangeRates, @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue)  Currency? displayCurrency,  bool showOriginalCurrency,  DateTime? exchangeRatesUpdatedAt,  String? exchangeRatesSource,  bool autoFetchExchangeRates, @PositiveDoubleConverter()  double? monthlyBudget,  bool appLock, @StringListConverter()  List<String> customCategories,  int? wrappedSeenYear)  $default,) {final _that = this;
 switch (_that) {
 case _SettingsViewModel():
-return $default(_that.theme,_that.currency,_that.profilePicture,_that.userName,_that.email,_that.isFirstTime,_that.colorScheme,_that.reminderMinutes,_that.exchangeRates,_that.monthlyBudget,_that.appLock,_that.customCategories,_that.wrappedSeenYear);case _:
+return $default(_that.theme,_that.currency,_that.profilePicture,_that.userName,_that.email,_that.isFirstTime,_that.colorScheme,_that.reminderMinutes,_that.exchangeRates,_that.displayCurrency,_that.showOriginalCurrency,_that.exchangeRatesUpdatedAt,_that.exchangeRatesSource,_that.autoFetchExchangeRates,_that.monthlyBudget,_that.appLock,_that.customCategories,_that.wrappedSeenYear);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -219,10 +231,10 @@ return $default(_that.theme,_that.currency,_that.profilePicture,_that.userName,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( ThemeMode theme,  Currency currency, @Uint8ListConverter()  Uint8List? profilePicture,  String? userName,  String? email,  bool? isFirstTime, @FlexSchemeConverter()  FlexScheme colorScheme,  int reminderMinutes, @ExchangeRatesConverter()  Map<Currency, double> exchangeRates, @PositiveDoubleConverter()  double? monthlyBudget,  bool appLock, @StringListConverter()  List<String> customCategories,  int? wrappedSeenYear)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( ThemeMode theme,  Currency currency, @Uint8ListConverter()  Uint8List? profilePicture,  String? userName,  String? email,  bool? isFirstTime, @FlexSchemeConverter()  FlexScheme colorScheme,  int reminderMinutes, @ExchangeRatesConverter()  Map<Currency, double> exchangeRates, @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue)  Currency? displayCurrency,  bool showOriginalCurrency,  DateTime? exchangeRatesUpdatedAt,  String? exchangeRatesSource,  bool autoFetchExchangeRates, @PositiveDoubleConverter()  double? monthlyBudget,  bool appLock, @StringListConverter()  List<String> customCategories,  int? wrappedSeenYear)?  $default,) {final _that = this;
 switch (_that) {
 case _SettingsViewModel() when $default != null:
-return $default(_that.theme,_that.currency,_that.profilePicture,_that.userName,_that.email,_that.isFirstTime,_that.colorScheme,_that.reminderMinutes,_that.exchangeRates,_that.monthlyBudget,_that.appLock,_that.customCategories,_that.wrappedSeenYear);case _:
+return $default(_that.theme,_that.currency,_that.profilePicture,_that.userName,_that.email,_that.isFirstTime,_that.colorScheme,_that.reminderMinutes,_that.exchangeRates,_that.displayCurrency,_that.showOriginalCurrency,_that.exchangeRatesUpdatedAt,_that.exchangeRatesSource,_that.autoFetchExchangeRates,_that.monthlyBudget,_that.appLock,_that.customCategories,_that.wrappedSeenYear);case _:
   return null;
 
 }
@@ -234,7 +246,7 @@ return $default(_that.theme,_that.currency,_that.profilePicture,_that.userName,_
 @JsonSerializable()
 
 class _SettingsViewModel implements SettingsViewModel {
-  const _SettingsViewModel({required this.theme, required this.currency, @Uint8ListConverter() this.profilePicture, this.userName, this.email, this.isFirstTime, @FlexSchemeConverter() this.colorScheme = FlexScheme.bahamaBlue, this.reminderMinutes = 12 * 60, @ExchangeRatesConverter()  Map<Currency, double> exchangeRates = const <Currency, double>{}, @PositiveDoubleConverter() this.monthlyBudget, this.appLock = false, @StringListConverter()  List<String> customCategories = const <String>[], this.wrappedSeenYear}): _exchangeRates = exchangeRates,_customCategories = customCategories;
+  const _SettingsViewModel({required this.theme, required this.currency, @Uint8ListConverter() this.profilePicture, this.userName, this.email, this.isFirstTime, @FlexSchemeConverter() this.colorScheme = FlexScheme.bahamaBlue, this.reminderMinutes = 12 * 60, @ExchangeRatesConverter()  Map<Currency, double> exchangeRates = const <Currency, double>{}, @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue) this.displayCurrency, this.showOriginalCurrency = false, this.exchangeRatesUpdatedAt, this.exchangeRatesSource, this.autoFetchExchangeRates = true, @PositiveDoubleConverter() this.monthlyBudget, this.appLock = false, @StringListConverter()  List<String> customCategories = const <String>[], this.wrappedSeenYear}): _exchangeRates = exchangeRates,_customCategories = customCategories;
   factory _SettingsViewModel.fromJson(Map<String, dynamic> json) => _$SettingsViewModelFromJson(json);
 
 @override final  ThemeMode theme;
@@ -246,17 +258,29 @@ class _SettingsViewModel implements SettingsViewModel {
 @override@JsonKey()@FlexSchemeConverter() final  FlexScheme colorScheme;
 /// Reminder time of day, in minutes after midnight.
 @override@JsonKey() final  int reminderMinutes;
-/// User-entered rates: how many units of [currency] one unit of each
-/// other currency is worth. Never fetched, so the app stays offline.
+/// User-entered or live-fetched rates: how many units of [currency] one
+/// unit of each other currency is worth.
  final  Map<Currency, double> _exchangeRates;
-/// User-entered rates: how many units of [currency] one unit of each
-/// other currency is worth. Never fetched, so the app stays offline.
+/// User-entered or live-fetched rates: how many units of [currency] one
+/// unit of each other currency is worth.
 @override@JsonKey()@ExchangeRatesConverter() Map<Currency, double> get exchangeRates {
   if (_exchangeRates is EqualUnmodifiableMapView) return _exchangeRates;
   // ignore: implicit_dynamic_type
   return EqualUnmodifiableMapView(_exchangeRates);
 }
 
+/// Preferred display currency for totals, charts, and converted previews;
+/// null means follow the main accounting [currency].
+@override@JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue) final  Currency? displayCurrency;
+/// Whether subscription list rows emphasize the original billing currency
+/// first and show the converted display currency underneath.
+@override@JsonKey() final  bool showOriginalCurrency;
+/// Timestamp of the last successful live exchange rate refresh.
+@override final  DateTime? exchangeRatesUpdatedAt;
+/// Provider label of the last live exchange rate refresh.
+@override final  String? exchangeRatesSource;
+/// Whether the app automatically refreshes live rates in the background.
+@override@JsonKey() final  bool autoFetchExchangeRates;
 /// Monthly spending limit in the main currency; null = no budget.
 @override@PositiveDoubleConverter() final  double? monthlyBudget;
 /// Ask for the device lock / biometrics to open the app.
@@ -286,18 +310,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SettingsViewModel&&(identical(other.theme, theme) || other.theme == theme)&&(identical(other.currency, currency) || other.currency == currency)&&const DeepCollectionEquality().equals(other.profilePicture, profilePicture)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.email, email) || other.email == email)&&(identical(other.isFirstTime, isFirstTime) || other.isFirstTime == isFirstTime)&&(identical(other.colorScheme, colorScheme) || other.colorScheme == colorScheme)&&(identical(other.reminderMinutes, reminderMinutes) || other.reminderMinutes == reminderMinutes)&&const DeepCollectionEquality().equals(other.exchangeRates, _exchangeRates)&&(identical(other.monthlyBudget, monthlyBudget) || other.monthlyBudget == monthlyBudget)&&(identical(other.appLock, appLock) || other.appLock == appLock)&&const DeepCollectionEquality().equals(other.customCategories, _customCategories)&&(identical(other.wrappedSeenYear, wrappedSeenYear) || other.wrappedSeenYear == wrappedSeenYear));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SettingsViewModel&&(identical(other.theme, theme) || other.theme == theme)&&(identical(other.currency, currency) || other.currency == currency)&&const DeepCollectionEquality().equals(other.profilePicture, profilePicture)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.email, email) || other.email == email)&&(identical(other.isFirstTime, isFirstTime) || other.isFirstTime == isFirstTime)&&(identical(other.colorScheme, colorScheme) || other.colorScheme == colorScheme)&&(identical(other.reminderMinutes, reminderMinutes) || other.reminderMinutes == reminderMinutes)&&const DeepCollectionEquality().equals(other.exchangeRates, _exchangeRates)&&(identical(other.displayCurrency, displayCurrency) || other.displayCurrency == displayCurrency)&&(identical(other.showOriginalCurrency, showOriginalCurrency) || other.showOriginalCurrency == showOriginalCurrency)&&(identical(other.exchangeRatesUpdatedAt, exchangeRatesUpdatedAt) || other.exchangeRatesUpdatedAt == exchangeRatesUpdatedAt)&&(identical(other.exchangeRatesSource, exchangeRatesSource) || other.exchangeRatesSource == exchangeRatesSource)&&(identical(other.autoFetchExchangeRates, autoFetchExchangeRates) || other.autoFetchExchangeRates == autoFetchExchangeRates)&&(identical(other.monthlyBudget, monthlyBudget) || other.monthlyBudget == monthlyBudget)&&(identical(other.appLock, appLock) || other.appLock == appLock)&&const DeepCollectionEquality().equals(other.customCategories, _customCategories)&&(identical(other.wrappedSeenYear, wrappedSeenYear) || other.wrappedSeenYear == wrappedSeenYear));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,theme,currency,const DeepCollectionEquality().hash(profilePicture),userName,email,isFirstTime,colorScheme,reminderMinutes,const DeepCollectionEquality().hash(_exchangeRates),monthlyBudget,appLock,const DeepCollectionEquality().hash(_customCategories),wrappedSeenYear);
+    return Object.hash(runtimeType,theme,currency,const DeepCollectionEquality().hash(profilePicture),userName,email,isFirstTime,colorScheme,reminderMinutes,const DeepCollectionEquality().hash(_exchangeRates),displayCurrency,showOriginalCurrency,exchangeRatesUpdatedAt,exchangeRatesSource,autoFetchExchangeRates,monthlyBudget,appLock,const DeepCollectionEquality().hash(_customCategories),wrappedSeenYear);
 }
 
 @override
 String toString() {
-    return 'SettingsViewModel(theme: $theme, currency: $currency, profilePicture: $profilePicture, userName: $userName, email: $email, isFirstTime: $isFirstTime, colorScheme: $colorScheme, reminderMinutes: $reminderMinutes, exchangeRates: $exchangeRates, monthlyBudget: $monthlyBudget, appLock: $appLock, customCategories: $customCategories, wrappedSeenYear: $wrappedSeenYear)';
+    return 'SettingsViewModel(theme: $theme, currency: $currency, profilePicture: $profilePicture, userName: $userName, email: $email, isFirstTime: $isFirstTime, colorScheme: $colorScheme, reminderMinutes: $reminderMinutes, exchangeRates: $exchangeRates, displayCurrency: $displayCurrency, showOriginalCurrency: $showOriginalCurrency, exchangeRatesUpdatedAt: $exchangeRatesUpdatedAt, exchangeRatesSource: $exchangeRatesSource, autoFetchExchangeRates: $autoFetchExchangeRates, monthlyBudget: $monthlyBudget, appLock: $appLock, customCategories: $customCategories, wrappedSeenYear: $wrappedSeenYear)';
 }
 
 
@@ -308,7 +332,7 @@ abstract mixin class _$SettingsViewModelCopyWith<$Res> implements $SettingsViewM
   factory _$SettingsViewModelCopyWith(_SettingsViewModel value, $Res Function(_SettingsViewModel) _then) = __$SettingsViewModelCopyWithImpl;
 @override @useResult
 $Res call({
- ThemeMode theme, Currency currency,@Uint8ListConverter() Uint8List? profilePicture, String? userName, String? email, bool? isFirstTime,@FlexSchemeConverter() FlexScheme colorScheme, int reminderMinutes,@ExchangeRatesConverter() Map<Currency, double> exchangeRates,@PositiveDoubleConverter() double? monthlyBudget, bool appLock,@StringListConverter() List<String> customCategories, int? wrappedSeenYear
+ ThemeMode theme, Currency currency,@Uint8ListConverter() Uint8List? profilePicture, String? userName, String? email, bool? isFirstTime,@FlexSchemeConverter() FlexScheme colorScheme, int reminderMinutes,@ExchangeRatesConverter() Map<Currency, double> exchangeRates,@JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue) Currency? displayCurrency, bool showOriginalCurrency, DateTime? exchangeRatesUpdatedAt, String? exchangeRatesSource, bool autoFetchExchangeRates,@PositiveDoubleConverter() double? monthlyBudget, bool appLock,@StringListConverter() List<String> customCategories, int? wrappedSeenYear
 });
 
 
@@ -325,7 +349,7 @@ class __$SettingsViewModelCopyWithImpl<$Res>
 
 /// Create a copy of SettingsViewModel
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? theme = null,Object? currency = null,Object? profilePicture = freezed,Object? userName = freezed,Object? email = freezed,Object? isFirstTime = freezed,Object? colorScheme = null,Object? reminderMinutes = null,Object? exchangeRates = null,Object? monthlyBudget = freezed,Object? appLock = null,Object? customCategories = null,Object? wrappedSeenYear = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? theme = null,Object? currency = null,Object? profilePicture = freezed,Object? userName = freezed,Object? email = freezed,Object? isFirstTime = freezed,Object? colorScheme = null,Object? reminderMinutes = null,Object? exchangeRates = null,Object? displayCurrency = freezed,Object? showOriginalCurrency = null,Object? exchangeRatesUpdatedAt = freezed,Object? exchangeRatesSource = freezed,Object? autoFetchExchangeRates = null,Object? monthlyBudget = freezed,Object? appLock = null,Object? customCategories = null,Object? wrappedSeenYear = freezed,}) {
   return _then(_SettingsViewModel(
 theme: null == theme ? _self.theme : theme // ignore: cast_nullable_to_non_nullable
 as ThemeMode,currency: null == currency ? _self.currency : currency // ignore: cast_nullable_to_non_nullable
@@ -336,7 +360,12 @@ as String?,isFirstTime: freezed == isFirstTime ? _self.isFirstTime : isFirstTime
 as bool?,colorScheme: null == colorScheme ? _self.colorScheme : colorScheme // ignore: cast_nullable_to_non_nullable
 as FlexScheme,reminderMinutes: null == reminderMinutes ? _self.reminderMinutes : reminderMinutes // ignore: cast_nullable_to_non_nullable
 as int,exchangeRates: null == exchangeRates ? _self._exchangeRates : exchangeRates // ignore: cast_nullable_to_non_nullable
-as Map<Currency, double>,monthlyBudget: freezed == monthlyBudget ? _self.monthlyBudget : monthlyBudget // ignore: cast_nullable_to_non_nullable
+as Map<Currency, double>,displayCurrency: freezed == displayCurrency ? _self.displayCurrency : displayCurrency // ignore: cast_nullable_to_non_nullable
+as Currency?,showOriginalCurrency: null == showOriginalCurrency ? _self.showOriginalCurrency : showOriginalCurrency // ignore: cast_nullable_to_non_nullable
+as bool,exchangeRatesUpdatedAt: freezed == exchangeRatesUpdatedAt ? _self.exchangeRatesUpdatedAt : exchangeRatesUpdatedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,exchangeRatesSource: freezed == exchangeRatesSource ? _self.exchangeRatesSource : exchangeRatesSource // ignore: cast_nullable_to_non_nullable
+as String?,autoFetchExchangeRates: null == autoFetchExchangeRates ? _self.autoFetchExchangeRates : autoFetchExchangeRates // ignore: cast_nullable_to_non_nullable
+as bool,monthlyBudget: freezed == monthlyBudget ? _self.monthlyBudget : monthlyBudget // ignore: cast_nullable_to_non_nullable
 as double?,appLock: null == appLock ? _self.appLock : appLock // ignore: cast_nullable_to_non_nullable
 as bool,customCategories: null == customCategories ? _self._customCategories : customCategories // ignore: cast_nullable_to_non_nullable
 as List<String>,wrappedSeenYear: freezed == wrappedSeenYear ? _self.wrappedSeenYear : wrappedSeenYear // ignore: cast_nullable_to_non_nullable

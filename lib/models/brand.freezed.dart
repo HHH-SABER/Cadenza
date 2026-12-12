@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$Brand {
 
- String get text; String? get logo; String? get icon; String? get category; String? get name; String? get country; String? get desc; bool? get isNative;
+ String get text; String? get logo; String? get icon; String? get category; String? get name; String? get country; String? get desc; bool? get isNative; String? get defaultCurrency; String? get defaultFrequency; String? get accentColor; List<String>? get aliases; String? get manageUrl;
 /// Create a copy of Brand
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +30,20 @@ $BrandCopyWith<Brand> get copyWith => _$BrandCopyWithImpl<Brand>(this as Brand, 
 @override
 bool operator ==(Object other) {
   final _this = this as Brand;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Brand&&(identical(other.text, _this.text) || other.text == _this.text)&&(identical(other.logo, _this.logo) || other.logo == _this.logo)&&(identical(other.icon, _this.icon) || other.icon == _this.icon)&&(identical(other.category, _this.category) || other.category == _this.category)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.country, _this.country) || other.country == _this.country)&&(identical(other.desc, _this.desc) || other.desc == _this.desc)&&(identical(other.isNative, _this.isNative) || other.isNative == _this.isNative));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Brand&&(identical(other.text, _this.text) || other.text == _this.text)&&(identical(other.logo, _this.logo) || other.logo == _this.logo)&&(identical(other.icon, _this.icon) || other.icon == _this.icon)&&(identical(other.category, _this.category) || other.category == _this.category)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.country, _this.country) || other.country == _this.country)&&(identical(other.desc, _this.desc) || other.desc == _this.desc)&&(identical(other.isNative, _this.isNative) || other.isNative == _this.isNative)&&(identical(other.defaultCurrency, _this.defaultCurrency) || other.defaultCurrency == _this.defaultCurrency)&&(identical(other.defaultFrequency, _this.defaultFrequency) || other.defaultFrequency == _this.defaultFrequency)&&(identical(other.accentColor, _this.accentColor) || other.accentColor == _this.accentColor)&&const DeepCollectionEquality().equals(other.aliases, _this.aliases)&&(identical(other.manageUrl, _this.manageUrl) || other.manageUrl == _this.manageUrl));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as Brand;
-  return Object.hash(runtimeType,_this.text,_this.logo,_this.icon,_this.category,_this.name,_this.country,_this.desc,_this.isNative);
+  return Object.hash(runtimeType,_this.text,_this.logo,_this.icon,_this.category,_this.name,_this.country,_this.desc,_this.isNative,_this.defaultCurrency,_this.defaultFrequency,_this.accentColor,const DeepCollectionEquality().hash(_this.aliases),_this.manageUrl);
 }
 
 @override
 String toString() {
   final _this = this as Brand;
-  return 'Brand(text: ${_this.text}, logo: ${_this.logo}, icon: ${_this.icon}, category: ${_this.category}, name: ${_this.name}, country: ${_this.country}, desc: ${_this.desc}, isNative: ${_this.isNative})';
+  return 'Brand(text: ${_this.text}, logo: ${_this.logo}, icon: ${_this.icon}, category: ${_this.category}, name: ${_this.name}, country: ${_this.country}, desc: ${_this.desc}, isNative: ${_this.isNative}, defaultCurrency: ${_this.defaultCurrency}, defaultFrequency: ${_this.defaultFrequency}, accentColor: ${_this.accentColor}, aliases: ${_this.aliases}, manageUrl: ${_this.manageUrl})';
 }
 
 
@@ -54,7 +54,7 @@ abstract mixin class $BrandCopyWith<$Res>  {
   factory $BrandCopyWith(Brand value, $Res Function(Brand) _then) = _$BrandCopyWithImpl;
 @useResult
 $Res call({
- String text, String? logo, String? icon, String? category, String? name, String? country, String? desc, bool? isNative
+ String text, String? logo, String? icon, String? category, String? name, String? country, String? desc, bool? isNative, String? defaultCurrency, String? defaultFrequency, String? accentColor, List<String>? aliases, String? manageUrl
 });
 
 
@@ -71,7 +71,7 @@ class _$BrandCopyWithImpl<$Res>
 
 /// Create a copy of Brand
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? text = null,Object? logo = freezed,Object? icon = freezed,Object? category = freezed,Object? name = freezed,Object? country = freezed,Object? desc = freezed,Object? isNative = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? text = null,Object? logo = freezed,Object? icon = freezed,Object? category = freezed,Object? name = freezed,Object? country = freezed,Object? desc = freezed,Object? isNative = freezed,Object? defaultCurrency = freezed,Object? defaultFrequency = freezed,Object? accentColor = freezed,Object? aliases = freezed,Object? manageUrl = freezed,}) {
   return _then(Brand(
 text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
 as String,logo: freezed == logo ? _self.logo : logo // ignore: cast_nullable_to_non_nullable
@@ -81,7 +81,12 @@ as String?,name: freezed == name ? _self.name : name // ignore: cast_nullable_to
 as String?,country: freezed == country ? _self.country : country // ignore: cast_nullable_to_non_nullable
 as String?,desc: freezed == desc ? _self.desc : desc // ignore: cast_nullable_to_non_nullable
 as String?,isNative: freezed == isNative ? _self.isNative : isNative // ignore: cast_nullable_to_non_nullable
-as bool?,
+as bool?,defaultCurrency: freezed == defaultCurrency ? _self.defaultCurrency : defaultCurrency // ignore: cast_nullable_to_non_nullable
+as String?,defaultFrequency: freezed == defaultFrequency ? _self.defaultFrequency : defaultFrequency // ignore: cast_nullable_to_non_nullable
+as String?,accentColor: freezed == accentColor ? _self.accentColor : accentColor // ignore: cast_nullable_to_non_nullable
+as String?,aliases: freezed == aliases ? _self.aliases : aliases // ignore: cast_nullable_to_non_nullable
+as List<String>?,manageUrl: freezed == manageUrl ? _self.manageUrl : manageUrl // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
@@ -166,10 +171,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String text,  String? logo,  String? icon,  String? category,  String? name,  String? country,  String? desc,  bool? isNative)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String text,  String? logo,  String? icon,  String? category,  String? name,  String? country,  String? desc,  bool? isNative,  String? defaultCurrency,  String? defaultFrequency,  String? accentColor,  List<String>? aliases,  String? manageUrl)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Brand() when $default != null:
-return $default(_that.text,_that.logo,_that.icon,_that.category,_that.name,_that.country,_that.desc,_that.isNative);case _:
+return $default(_that.text,_that.logo,_that.icon,_that.category,_that.name,_that.country,_that.desc,_that.isNative,_that.defaultCurrency,_that.defaultFrequency,_that.accentColor,_that.aliases,_that.manageUrl);case _:
   return orElse();
 
 }
@@ -187,10 +192,10 @@ return $default(_that.text,_that.logo,_that.icon,_that.category,_that.name,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String text,  String? logo,  String? icon,  String? category,  String? name,  String? country,  String? desc,  bool? isNative)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String text,  String? logo,  String? icon,  String? category,  String? name,  String? country,  String? desc,  bool? isNative,  String? defaultCurrency,  String? defaultFrequency,  String? accentColor,  List<String>? aliases,  String? manageUrl)  $default,) {final _that = this;
 switch (_that) {
 case _Brand():
-return $default(_that.text,_that.logo,_that.icon,_that.category,_that.name,_that.country,_that.desc,_that.isNative);case _:
+return $default(_that.text,_that.logo,_that.icon,_that.category,_that.name,_that.country,_that.desc,_that.isNative,_that.defaultCurrency,_that.defaultFrequency,_that.accentColor,_that.aliases,_that.manageUrl);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -207,10 +212,10 @@ return $default(_that.text,_that.logo,_that.icon,_that.category,_that.name,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String text,  String? logo,  String? icon,  String? category,  String? name,  String? country,  String? desc,  bool? isNative)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String text,  String? logo,  String? icon,  String? category,  String? name,  String? country,  String? desc,  bool? isNative,  String? defaultCurrency,  String? defaultFrequency,  String? accentColor,  List<String>? aliases,  String? manageUrl)?  $default,) {final _that = this;
 switch (_that) {
 case _Brand() when $default != null:
-return $default(_that.text,_that.logo,_that.icon,_that.category,_that.name,_that.country,_that.desc,_that.isNative);case _:
+return $default(_that.text,_that.logo,_that.icon,_that.category,_that.name,_that.country,_that.desc,_that.isNative,_that.defaultCurrency,_that.defaultFrequency,_that.accentColor,_that.aliases,_that.manageUrl);case _:
   return null;
 
 }
@@ -221,8 +226,8 @@ return $default(_that.text,_that.logo,_that.icon,_that.category,_that.name,_that
 /// @nodoc
 @JsonSerializable()
 
-class _Brand implements Brand {
-  const _Brand({required this.text, this.logo, this.icon, this.category, this.name, this.country, this.desc, this.isNative});
+class _Brand extends Brand {
+  const _Brand({required this.text, this.logo, this.icon, this.category, this.name, this.country, this.desc, this.isNative, this.defaultCurrency, this.defaultFrequency, this.accentColor,  List<String>? aliases, this.manageUrl}): _aliases = aliases,super._();
   factory _Brand.fromJson(Map<String, dynamic> json) => _$BrandFromJson(json);
 
 @override final  String text;
@@ -233,6 +238,19 @@ class _Brand implements Brand {
 @override final  String? country;
 @override final  String? desc;
 @override final  bool? isNative;
+@override final  String? defaultCurrency;
+@override final  String? defaultFrequency;
+@override final  String? accentColor;
+ final  List<String>? _aliases;
+@override List<String>? get aliases {
+  final value = _aliases;
+  if (value == null) return null;
+  if (_aliases is EqualUnmodifiableListView) return _aliases;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(value);
+}
+
+@override final  String? manageUrl;
 
 /// Create a copy of Brand
 /// with the given fields replaced by the non-null parameter values.
@@ -247,18 +265,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Brand&&(identical(other.text, text) || other.text == text)&&(identical(other.logo, logo) || other.logo == logo)&&(identical(other.icon, icon) || other.icon == icon)&&(identical(other.category, category) || other.category == category)&&(identical(other.name, name) || other.name == name)&&(identical(other.country, country) || other.country == country)&&(identical(other.desc, desc) || other.desc == desc)&&(identical(other.isNative, isNative) || other.isNative == isNative));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Brand&&(identical(other.text, text) || other.text == text)&&(identical(other.logo, logo) || other.logo == logo)&&(identical(other.icon, icon) || other.icon == icon)&&(identical(other.category, category) || other.category == category)&&(identical(other.name, name) || other.name == name)&&(identical(other.country, country) || other.country == country)&&(identical(other.desc, desc) || other.desc == desc)&&(identical(other.isNative, isNative) || other.isNative == isNative)&&(identical(other.defaultCurrency, defaultCurrency) || other.defaultCurrency == defaultCurrency)&&(identical(other.defaultFrequency, defaultFrequency) || other.defaultFrequency == defaultFrequency)&&(identical(other.accentColor, accentColor) || other.accentColor == accentColor)&&const DeepCollectionEquality().equals(other.aliases, _aliases)&&(identical(other.manageUrl, manageUrl) || other.manageUrl == manageUrl));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,text,logo,icon,category,name,country,desc,isNative);
+    return Object.hash(runtimeType,text,logo,icon,category,name,country,desc,isNative,defaultCurrency,defaultFrequency,accentColor,const DeepCollectionEquality().hash(_aliases),manageUrl);
 }
 
 @override
 String toString() {
-    return 'Brand(text: $text, logo: $logo, icon: $icon, category: $category, name: $name, country: $country, desc: $desc, isNative: $isNative)';
+    return 'Brand(text: $text, logo: $logo, icon: $icon, category: $category, name: $name, country: $country, desc: $desc, isNative: $isNative, defaultCurrency: $defaultCurrency, defaultFrequency: $defaultFrequency, accentColor: $accentColor, aliases: $aliases, manageUrl: $manageUrl)';
 }
 
 
@@ -269,7 +287,7 @@ abstract mixin class _$BrandCopyWith<$Res> implements $BrandCopyWith<$Res> {
   factory _$BrandCopyWith(_Brand value, $Res Function(_Brand) _then) = __$BrandCopyWithImpl;
 @override @useResult
 $Res call({
- String text, String? logo, String? icon, String? category, String? name, String? country, String? desc, bool? isNative
+ String text, String? logo, String? icon, String? category, String? name, String? country, String? desc, bool? isNative, String? defaultCurrency, String? defaultFrequency, String? accentColor, List<String>? aliases, String? manageUrl
 });
 
 
@@ -286,7 +304,7 @@ class __$BrandCopyWithImpl<$Res>
 
 /// Create a copy of Brand
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? text = null,Object? logo = freezed,Object? icon = freezed,Object? category = freezed,Object? name = freezed,Object? country = freezed,Object? desc = freezed,Object? isNative = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? text = null,Object? logo = freezed,Object? icon = freezed,Object? category = freezed,Object? name = freezed,Object? country = freezed,Object? desc = freezed,Object? isNative = freezed,Object? defaultCurrency = freezed,Object? defaultFrequency = freezed,Object? accentColor = freezed,Object? aliases = freezed,Object? manageUrl = freezed,}) {
   return _then(_Brand(
 text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
 as String,logo: freezed == logo ? _self.logo : logo // ignore: cast_nullable_to_non_nullable
@@ -296,7 +314,12 @@ as String?,name: freezed == name ? _self.name : name // ignore: cast_nullable_to
 as String?,country: freezed == country ? _self.country : country // ignore: cast_nullable_to_non_nullable
 as String?,desc: freezed == desc ? _self.desc : desc // ignore: cast_nullable_to_non_nullable
 as String?,isNative: freezed == isNative ? _self.isNative : isNative // ignore: cast_nullable_to_non_nullable
-as bool?,
+as bool?,defaultCurrency: freezed == defaultCurrency ? _self.defaultCurrency : defaultCurrency // ignore: cast_nullable_to_non_nullable
+as String?,defaultFrequency: freezed == defaultFrequency ? _self.defaultFrequency : defaultFrequency // ignore: cast_nullable_to_non_nullable
+as String?,accentColor: freezed == accentColor ? _self.accentColor : accentColor // ignore: cast_nullable_to_non_nullable
+as String?,aliases: freezed == aliases ? _self._aliases : aliases // ignore: cast_nullable_to_non_nullable
+as List<String>?,manageUrl: freezed == manageUrl ? _self.manageUrl : manageUrl // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 

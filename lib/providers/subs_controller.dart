@@ -110,10 +110,13 @@ class SubsController extends _$SubsController {
       if (slice.id.isEmpty) slice.copyWith(id: SubSlice.newId()) else slice,
     ]);
     final count = state.value?.length ?? 0;
-    if (count % 3 == 0) {
-      InAppReview.instance.isAvailable().then((available) {
-        if (available) InAppReview.instance.requestReview();
-      });
+    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS) && count % 3 == 0) {
+      unawaited(
+        InAppReview.instance.isAvailable().then((available) {
+          if (available) return InAppReview.instance.requestReview();
+          return null;
+        }),
+      );
     }
   }
 
@@ -273,10 +276,10 @@ class SubsController extends _$SubsController {
     final settings = _settingsWhenLoaded();
     await scheduleNotifications(subs);
     final s = await settings;
-    // The widget shows totals, so amounts go in the main currency.
+    // The widget shows totals, so amounts follow the preferred display currency.
     await WidgetUpdateService.instance.update(
-      s == null ? subs : s.inMain(subs).subs,
-      s?.currency.symbol ?? '',
+      s == null ? subs : s.inDisplay(subs).subs,
+      s?.effectiveDisplayCurrency.symbol ?? '',
     );
   }
 
