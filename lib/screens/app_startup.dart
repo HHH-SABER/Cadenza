@@ -10,7 +10,6 @@ import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
 import '../providers/wrapped_provider.dart';
 import '../services/live_activity_service.dart';
-import '../utils/update_service.dart';
 
 class AppStartup extends ConsumerStatefulWidget {
   const AppStartup({super.key, required this.child});
@@ -29,7 +28,6 @@ class _AppStartupState extends ConsumerState<AppStartup>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(UpdateService.instance.checkAndUpdate());
   }
 
   @override

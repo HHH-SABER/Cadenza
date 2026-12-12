@@ -62,7 +62,7 @@ jobs:
       # only built here when the signing secrets are configured.
       - name: 🔐 Decode Keystore
         if: env.KEY_STORE_PASSWORD != ''
-        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/cadenza-release.jks
 
       - name: 🏗️ Build Android release APK
         if: env.KEY_STORE_PASSWORD != ''

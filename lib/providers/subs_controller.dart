@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
-import 'package:in_app_review/in_app_review.dart';
 import 'package:path/path.dart';
 import 'package:riverpod_annotation/experimental/json_persist.dart';
 import 'package:riverpod_annotation/experimental/persist.dart';
@@ -109,15 +108,6 @@ class SubsController extends _$SubsController {
       ...state.value ?? [],
       if (slice.id.isEmpty) slice.copyWith(id: SubSlice.newId()) else slice,
     ]);
-    final count = state.value?.length ?? 0;
-    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS) && count % 3 == 0) {
-      unawaited(
-        InAppReview.instance.isAvailable().then((available) {
-          if (available) return InAppReview.instance.requestReview();
-          return null;
-        }),
-      );
-    }
   }
 
   /// Replaces the subscription with the same id. No-op if it was deleted.

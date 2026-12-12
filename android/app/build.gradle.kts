@@ -52,7 +52,7 @@ android {
                 storePassword = keystoreProperties["storePassword"] as String
             } else if (System.getenv("KEY_STORE_PASSWORD") != null) {
                 // CI/CD Ortamı (GitHub Actions)
-                storeFile = file("upload-keystore.jks")
+                storeFile = file("cadenza-release.jks")
                 storePassword = System.getenv("KEY_STORE_PASSWORD")
                 keyAlias = System.getenv("ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
