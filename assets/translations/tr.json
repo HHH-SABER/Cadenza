@@ -16,7 +16,6 @@
 		"select_language": "Dil Seç",
 		"about": "Hakkında",
 		"version": "Sürüm",
-		"app_name": "Cadenza",
 		"notifications_title": "Bildirimler",
 		"notify_due_today": "Bugün vadesi dolan hatırlatıcılar",
 		"notify_due_tomorrow": "Yarın vadesi dolan hatırlatıcılar",
@@ -154,7 +153,7 @@
 		"username_saved": "Kullanıcı Adı Kaydedildi!",
 		"email_saved": "E-posta Kaydedildi!",
 		"username_label": "Kullanıcı Adı",
-		"eyebrow": "CADENZA'YA HOŞGELDİNİZ",
+		"eyebrow": "{name} DÜNYASINA HOŞGELDİNİZ",
 		"headline": "Tüm tekrarlayan ödemelerin",
 		"headline_accent": "kontrolünü ele al.",
 		"subtitle": "Aboneliklerinizi takip edin, yenilemeleri görün ve bütçenizi yönetin — tüm veriler cihazınızda özel olarak saklanır.",
@@ -446,9 +445,9 @@
 		"other": "Diğer"
 	},
 	"lock": {
-		"title": "Cadenza kilitli",
+		"title": "{name} kilitli",
 		"unlock": "Kilidi aç",
-		"reason": "Cadenza kilidini aç"
+		"reason": "{name} kilidini aç"
 	},
 	"payment_methods": {
 		"credit_card": "Kredi kartı",
@@ -549,7 +548,7 @@
 		"share": "Paylaş",
 		"show_amounts": "Tutarları göster",
 		"share_failed": "Görsel oluşturulamadı. Tekrar dene.",
-		"share_text": "Abonelik yılım, Cadenza ile hazırlandı\nİndir: {}",
+		"share_text": "Abonelik yılım, {name} ile hazırlandı\nİndir: {url}",
 		"top_subs_title": "En çok harcadıkların",
 		"top_sub_share": "Yılın %{} kadarı",
 		"saved_label": "Cebinde kalan",
@@ -559,7 +558,7 @@
 		"card_subs_count": "Abonelik",
 		"card_total": "Toplam harcama",
 		"card_monthly": "Aylık ortalama",
-		"card_store": "Cadenza'yı GitHub'da edinin",
+		"card_store": "{name} GitHub sayfası",
 		"banner_subtitle": "Yılın aboneliklerine dal"
 	},
 	"webdav": {

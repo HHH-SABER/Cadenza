@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * **Rename:** Subara → Cadenza (月序). The package name, application id (`io.devopen.subzilla` → `app.cadenza`), bundle ids, app group, method channels, WebDAV remote folder (`/Subara` → `/Cadenza`) and platform display names changed. Installs of the old app cannot upgrade in place — export a backup first.
 * **Desktop:** Windows installers (single-file exe, MSI, setup.exe) are published with the release. They install for the current user (no admin prompt) and default to `F:\Cadenza`; pick another folder in the installer if you have no F: drive.
+* **Feat (Theme):** New installs follow the system light/dark mode. Settings → Theme still offers light, dark and system, and the menu switch flips between light and dark by hand.
+* **Feat (Name):** The app name follows the system language: 月序 on any Chinese system (launcher label, window title, in-app name), Cadenza on every other one.
+* **Feat (Icon):** New logo — a crescent moon with three rising dots. All fifteen selectable icons, the Windows icon and the in-app logo were redrawn on it.
+* **Fix:** Service names in the "New subscription" grid use one font on Windows instead of mixing Segoe UI with Microsoft YaHei.
 
 ## [1.3.0+77] - 2026-12-11
 

@@ -13,6 +13,7 @@ import '../config/router_config.dart';
 import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
 import '../services/export_formats.dart';
+import '../utils/app_name.dart';
 import '../utils/backup_file.dart';
 import 'add_subs_dialog.dart';
 
@@ -178,7 +179,7 @@ class _MenubarState extends ConsumerState<SidebarMenu> {
               ? '${snap.data!.version} (${snap.data!.buildNumber})'
               : '—';
           return AlertDialog.adaptive(
-            title: Text('settings.app_name'.tr()),
+            title: Text(appName),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,7 +259,7 @@ class _MenubarState extends ConsumerState<SidebarMenu> {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      'settings.app_name'.tr(),
+                      appName,
                       style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(color: colorScheme.onPrimary),
                     ),
@@ -297,7 +298,12 @@ class _MenubarState extends ConsumerState<SidebarMenu> {
               SwitchListTile(
                 secondary: const Icon(Icons.dark_mode_outlined),
                 title: Text('menu.dark_mode'.tr()),
-                value: slice.theme == ThemeMode.dark,
+                // Follows the system while the theme setting is "system".
+                value:
+                    slice.theme == ThemeMode.dark ||
+                    (slice.theme == ThemeMode.system &&
+                        MediaQuery.platformBrightnessOf(context) ==
+                            Brightness.dark),
                 onChanged: (value) {
                   ref
                       .read(settingsControllerProvider.notifier)

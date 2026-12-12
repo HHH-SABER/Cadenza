@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../models/sub_slice.dart';
 import '../../models/wrapped.dart';
+import '../../utils/app_name.dart';
 import '../../utils/app_theme.dart';
 import 'src/scaffold.dart';
 import 'wrapped_art.dart';
@@ -21,7 +22,8 @@ const _track = Color(0xFF2E2829);
 const kDownloadUrl = 'https://github.com/HHH-SABER/Cadenza';
 
 /// Caption with the download link, so a receiver can install it.
-String wrappedShareText() => 'wrapped.share_text'.tr(args: [kDownloadUrl]);
+String wrappedShareText() =>
+    'wrapped.share_text'.tr(namedArgs: {'name': appName, 'url': kDownloadUrl});
 
 /// Writes [png] to a temp file and opens the share sheet. [origin] is the
 /// global rect the iPad share popover points at; without it iPad throws.
@@ -521,7 +523,7 @@ class _CardFooter extends StatelessWidget {
         const CadenzaMark(size: 26),
         const SizedBox(width: 8),
         Text(
-          'settings.app_name'.tr(),
+          appName,
           style: const TextStyle(
             color: kWrappedInk,
             fontSize: 17,
@@ -532,7 +534,7 @@ class _CardFooter extends StatelessWidget {
         const SizedBox(width: 16),
         Expanded(
           child: Text(
-            'wrapped.card_store'.tr(),
+            'wrapped.card_store'.tr(namedArgs: {'name': appName}),
             textAlign: TextAlign.end,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,

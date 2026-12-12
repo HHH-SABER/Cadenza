@@ -13,6 +13,7 @@ import 'package:sqflite_common_ffi/sqflite_common_ffi.dart';
 import 'config/router_config.dart';
 import 'providers/settings_controller.dart';
 import 'providers/theme_provider.dart';
+import 'utils/app_name.dart';
 import 'utils/notification_service.dart';
 import 'widgets/app_lock_gate.dart';
 
@@ -75,7 +76,7 @@ class MyApp extends ConsumerWidget {
 
     return MaterialApp.router(
       routerConfig: router,
-      title: 'Cadenza',
+      title: appName,
       scrollBehavior: const _AppScrollBehavior(),
       localizationsDelegates: context.localizationDelegates,
       supportedLocales: context.supportedLocales,

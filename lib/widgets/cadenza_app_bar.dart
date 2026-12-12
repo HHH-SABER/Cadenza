@@ -1,8 +1,8 @@
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../layout/root_layout.dart';
+import '../utils/app_name.dart';
 
 class CadenzaAppBar extends StatelessWidget implements PreferredSizeWidget {
   const CadenzaAppBar({this.trailing, super.key});
@@ -23,7 +23,7 @@ class CadenzaAppBar extends StatelessWidget implements PreferredSizeWidget {
               },
             )
           : null,
-      middle: Text('settings.app_name'.tr()),
+      middle: Text(appName),
       trailing: trailing,
     );
   }

@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
@@ -1346,6 +1347,11 @@ class _PopularBrandCard extends StatelessWidget {
                 brand.text,
                 style: theme.textTheme.labelSmall?.copyWith(
                   fontWeight: FontWeight.w500,
+                  // Windows otherwise draws Latin-only names in Segoe UI and
+                  // names with CJK glyphs entirely in Microsoft YaHei.
+                  fontFamily: defaultTargetPlatform == TargetPlatform.windows
+                      ? 'Microsoft YaHei UI'
+                      : null,
                 ),
                 textAlign: TextAlign.center,
                 maxLines: 1,

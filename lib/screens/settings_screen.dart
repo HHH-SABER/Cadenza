@@ -18,6 +18,7 @@ import '../providers/subs_controller.dart';
 import '../providers/webdav_sync_provider.dart';
 import '../services/app_icon_service.dart';
 import '../services/live_activity_service.dart';
+import '../utils/app_name.dart';
 import '../utils/app_theme.dart';
 import '../utils/notification_service.dart';
 import '../widgets/app_icon_picker.dart';
@@ -172,7 +173,7 @@ class SettingsScreen extends HookConsumerWidget {
             children: [
               const _VersionTile(),
               _SettingsTile(
-                title: 'settings.app_name'.tr(),
+                title: appName,
                 subtitle: 'Cadenza',
                 onTap: null,
               ),
@@ -623,7 +624,11 @@ class _AppLockTile extends ConsumerWidget {
               );
               return;
             }
-            if (!await lock.confirm(reason: 'lock.reason'.tr())) return;
+            if (!await lock.confirm(
+              reason: 'lock.reason'.tr(namedArgs: {'name': appName}),
+            )) {
+              return;
+            }
             ref
                 .read(settingsControllerProvider.notifier)
                 .setAppLock(enabled: on);

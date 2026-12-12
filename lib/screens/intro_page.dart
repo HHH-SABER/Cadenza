@@ -4,6 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:simple_icons/simple_icons.dart';
+import '../utils/app_name.dart';
 import '../widgets/floating_sub_card.dart';
 
 class IntroPage extends HookWidget {
@@ -177,7 +178,7 @@ class IntroPage extends HookWidget {
               children: [
                 // Coral eyebrow
                 Text(
-                  'intro.eyebrow'.tr(),
+                  'intro.eyebrow'.tr(namedArgs: {'name': appName}).toUpperCase(),
                   style: textTheme.labelSmall?.copyWith(
                     color: cs.primary,
                     fontWeight: FontWeight.w700,

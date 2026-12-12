@@ -6,6 +6,7 @@ import 'package:cadenza/models/wrapped.dart';
 import 'package:cadenza/providers/settings_controller.dart';
 import 'package:cadenza/providers/wrapped_provider.dart';
 import 'package:cadenza/screens/wrapped_screen.dart';
+import 'package:cadenza/utils/app_name.dart';
 import 'package:cadenza/widgets/wrapped/story_player.dart';
 import 'package:cadenza/widgets/wrapped/wrapped_slides.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -285,7 +286,8 @@ void main() {
 
     expect(find.byType(IntroSlide), findsOneWidget);
     expect(find.text('Tap to continue'), findsOneWidget);
-    expect(find.text('Cadenza · 2026'), findsOneWidget);
+    // The header shows the product name, which follows the system language.
+    expect(find.text('$appName · 2026'), findsOneWidget);
     expect(
       container.read(settingsControllerProvider).value!.wrappedSeenYear,
       2026,

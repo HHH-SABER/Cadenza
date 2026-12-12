@@ -4,6 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 import '../../../models/sub_slice.dart';
+import '../../../utils/app_name.dart';
 import '../../brand_logo.dart';
 import '../wrapped_art.dart';
 
@@ -176,7 +177,7 @@ class _TopLabel extends StatelessWidget {
         const SizedBox(width: 8),
         Flexible(
           child: Text(
-            '${'settings.app_name'.tr()} · $year',
+            '$appName · $year',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

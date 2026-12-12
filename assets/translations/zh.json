@@ -16,7 +16,6 @@
 		"select_language": "选择语言",
 		"about": "关于",
 		"version": "版本",
-		"app_name": "月序",
 		"notifications_title": "通知提醒",
 		"notify_due_today": "当日到期提醒",
 		"notify_due_tomorrow": "次日到期提醒",
@@ -154,7 +153,7 @@
 		"username_saved": "用户名已保存！",
 		"email_saved": "邮箱已保存！",
 		"username_label": "用户名",
-		"eyebrow": "欢迎使用 月序",
+		"eyebrow": "欢迎使用 {name}",
 		"headline": "重新掌控每一笔",
 		"headline_accent": "周期性支出。",
 		"subtitle": "追踪订阅服务、掌握即将续费账单并轻松控制预算——所有数据均私密保存在本地。",
@@ -446,9 +445,9 @@
 		"other": "其他"
 	},
 	"lock": {
-		"title": "月序 已锁定",
+		"title": "{name} 已锁定",
 		"unlock": "解锁",
-		"reason": "解锁 月序"
+		"reason": "解锁 {name}"
 	},
 	"payment_methods": {
 		"credit_card": "信用卡",
@@ -549,7 +548,7 @@
 		"share": "分享",
 		"show_amounts": "显示金额",
 		"share_failed": "无法生成分享图片，请重试。",
-		"share_text": "我在 月序 的年度订阅账单\n下载：{}",
+		"share_text": "我在 {name} 的年度订阅账单\n下载：{url}",
 		"top_subs_title": "开销最高的订阅",
 		"top_sub_share": "占全年支出的 {}%",
 		"saved_label": "成功省回口袋",
@@ -559,7 +558,7 @@
 		"card_subs_count": "订阅数量",
 		"card_total": "全年总支出",
 		"card_monthly": "月均支出",
-		"card_store": "前往 GitHub 获取 月序",
+		"card_store": "前往 GitHub 获取 {name}",
 		"banner_subtitle": "回顾你这一年的订阅足迹"
 	},
 	"webdav": {

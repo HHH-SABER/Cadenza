@@ -41,7 +41,7 @@ class SettingsController extends _$SettingsController {
     final settings =
         state.value ??
         const SettingsViewModel(
-          theme: ThemeMode.light,
+          theme: ThemeMode.system,
           currency: Currency.try_,
           isFirstTime: true,
         );

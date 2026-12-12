@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../providers/app_lock.dart';
 import '../providers/settings_controller.dart';
+import '../utils/app_name.dart';
 
 /// Covers the app with a lock screen while [appLockProvider] is locked, and
 /// tracks backgrounding so the app relocks after [appLockGracePeriod].
@@ -23,7 +24,7 @@ class AppLockGate extends HookConsumerWidget {
     );
     final locked = ref.watch(appLockProvider);
     final lock = ref.read(appLockProvider.notifier);
-    final reason = 'lock.reason'.tr();
+    final reason = 'lock.reason'.tr(namedArgs: {'name': appName});
 
     // Lock once at start, when settings are known.
     useEffect(() {
@@ -82,7 +83,7 @@ class _LockScreen extends StatelessWidget {
                   Image.asset('assets/App_Logo.png', width: 72, height: 72),
                   const SizedBox(height: 20),
                   Text(
-                    'lock.title'.tr(),
+                    'lock.title'.tr(namedArgs: {'name': appName}),
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
