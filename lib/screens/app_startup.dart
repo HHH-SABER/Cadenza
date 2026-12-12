@@ -50,6 +50,17 @@ class _AppStartupState extends ConsumerState<AppStartup>
   @override
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(settingsControllerProvider);
+    // Imported or restored subscriptions can use currencies that have no rate
+    // yet; fetch them so those subscriptions convert without any manual step.
+    ref.listen(subsControllerProvider, (previous, next) {
+      final settings = ref.read(settingsControllerProvider).value;
+      if (settings == null || !settings.autoFetchExchangeRates) return;
+      next.whenData((subs) {
+        if (subs.any((s) => !settings.hasRate(settings.currencyOf(s)))) {
+          unawaited(ref.read(exchangeRateSyncProvider.notifier).refresh());
+        }
+      });
+    });
     return settingsAsync.when(
       data: (settings) {
         if (!_liveActivityStarted) {

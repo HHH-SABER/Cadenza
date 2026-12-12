@@ -16,6 +16,7 @@ import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
 import '../utils/billing_labels.dart';
 import '../utils/color_palette.dart';
+import '../utils/currency_labels.dart';
 import '../utils/manage_url.dart';
 import '../utils/payment_methods.dart';
 import '../widgets/brand_logo.dart';
@@ -927,9 +928,12 @@ void _pickCurrency(
                       title: Text(
                         c == null
                             ? 'detail.currency_main'.tr(
-                                args: [settings.currency.symbol],
+                                args: [
+                                  '${settings.currency.displaySymbol} '
+                                      '${settings.currency.code}',
+                                ],
                               )
-                            : '${c.label} (${c.symbol})',
+                            : currencyTitle(c, context.locale),
                       ),
                       trailing: c == draft.currency
                           ? Icon(Icons.check, color: theme.colorScheme.primary)
@@ -1890,9 +1894,9 @@ class _DetailsSection extends StatelessWidget {
       _DetailRow(
         label: 'detail.currency'.tr(),
         value: switch ((slice.currency, mainCurrency)) {
-          (final Currency c, _) => '${c.label} (${c.symbol})',
+          (final Currency c, _) => currencyTitle(c, context.locale),
           (null, final Currency m) => 'detail.currency_main'.tr(
-            args: [m.symbol],
+            args: ['${m.displaySymbol} ${m.code}'],
           ),
           (null, null) => 'detail.not_set'.tr(),
         },

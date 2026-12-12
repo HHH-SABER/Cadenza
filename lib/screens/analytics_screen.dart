@@ -17,6 +17,7 @@ import '../providers/subs_controller.dart';
 import '../providers/transactions_controller.dart';
 import '../providers/wrapped_provider.dart';
 import '../utils/app_theme.dart';
+import '../utils/currency_labels.dart';
 import '../utils/payment_methods.dart';
 import '../widgets/bar_chart.dart';
 import '../widgets/cadenza_app_bar.dart';
@@ -1339,7 +1340,7 @@ class _CurrencyExposureSection extends StatelessWidget {
                         ),
                       ),
                       title: Text(
-                        '${g.billingCurrency.label} (${g.billingCurrency.code})',
+                        currencyName(g.billingCurrency, context.locale),
                       ),
                       subtitle: Text('analytics.subs_count'.plural(g.count)),
                       trailing: Column(

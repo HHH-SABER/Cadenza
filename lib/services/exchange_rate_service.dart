@@ -20,6 +20,14 @@ class ExchangeRateFetchResult {
   final Map<Currency, double> rates;
   final DateTime fetchedAt;
   final String source;
+
+  /// How many [to] one [base] is worth, or null when the source had no quote.
+  double? rateTo(Currency to) {
+    if (to == base) return 1;
+    final quote = rates[to];
+    if (quote == null || quote <= 0) return null;
+    return 1 / quote;
+  }
 }
 
 typedef RateHttpGet = Future<String> Function(Uri uri);

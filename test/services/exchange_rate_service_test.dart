@@ -73,5 +73,19 @@ void main() {
         throwsA(isA<ExchangeRateException>()),
       );
     });
+
+    test('rateTo gives how many target units one base unit is worth', () async {
+      final service = ExchangeRateService(
+        httpGet: (_) async => jsonEncode({
+          'rates': {'USD': 0.138, 'EUR': 0.128},
+        }),
+      );
+
+      final result = await service.fetchLatestRates(Currency.cny);
+      expect(result.rateTo(Currency.cny), 1);
+      expect(result.rateTo(Currency.usd), closeTo(0.138, 1e-9));
+      expect(result.rateTo(Currency.eur), closeTo(0.128, 1e-9));
+      expect(result.rateTo(Currency.jpy), isNull);
+    });
   });
 }

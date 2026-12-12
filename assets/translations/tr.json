@@ -29,7 +29,7 @@
 			"one": "1 kur",
 			"other": "{} kur"
 		},
-		"exchange_rates_hint": "Kurları siz girersiniz; internetten indirilmez.",
+		"exchange_rates_hint": "Henüz canlı kur güncellenmedi. Aşağıdan otomatik almayı açın veya Güncelle'ye dokunun; bir para birimine dokunarak kuru elle de girebilirsiniz.",
 		"budget": "Aylık bütçe",
 		"budget_none": "Belirlenmedi",
 		"budget_title": "Aylık bütçe",
@@ -387,7 +387,13 @@
 		"updated_with_source": "Güncellendi {} • Kaynak: {}",
 		"auto_fetch_title": "Canlı kurları otomatik al",
 		"auto_fetch_desc": "Arka planda güncel piyasa kurlarını otomatik yenile.",
-		"fetch_failed": "Canlı kur servislerine ulaşılamadı. Bağlantıyı kontrol edin veya elle girin."
+		"fetch_failed": "Canlı kur servislerine ulaşılamadı. Bağlantıyı kontrol edin veya elle girin.",
+		"lookup_title": "Kur sorgulama",
+		"lookup_desc": "İstediğiniz iki para birimi arasındaki canlı kuru sorgulayın.",
+		"lookup_action": "Sorgula",
+		"lookup_amount": "Tutar",
+		"lookup_from": "Kaynak",
+		"lookup_to": "Hedef"
 	},
 	"currency": {
 		"select_display_currency": "Görüntüleme Para Birimi",

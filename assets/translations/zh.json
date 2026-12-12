@@ -29,7 +29,7 @@
 			"one": "1 项汇率",
 			"other": "{} 项汇率"
 		},
-		"exchange_rates_hint": "汇率由你手动录入，应用不会联网自动获取。",
+		"exchange_rates_hint": "尚未同步过实时汇率。可开启下方自动拉取，或点右上角同步；也可以点任一币种手动录入。",
 		"budget": "月度预算",
 		"budget_none": "未设置",
 		"budget_title": "月度预算",
@@ -387,7 +387,13 @@
 		"updated_with_source": "上次更新 {} • 来源：{}",
 		"auto_fetch_title": "自动拉取实时汇率",
 		"auto_fetch_desc": "后台自动同步最新市场汇率，随时一键换算外币账单。",
-		"fetch_failed": "暂时无法连接汇率接口，请检查网络或点击手动调整。"
+		"fetch_failed": "暂时无法连接汇率接口，请检查网络或点击手动调整。",
+		"lookup_title": "汇率查询",
+		"lookup_desc": "查询任意两种货币之间的实时汇率。",
+		"lookup_action": "查询",
+		"lookup_amount": "金额",
+		"lookup_from": "从",
+		"lookup_to": "到"
 	},
 	"currency": {
 		"select_display_currency": "选择显示币种",

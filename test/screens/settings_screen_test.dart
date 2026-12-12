@@ -61,6 +61,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // The version tile sits below the fold on this screen size.
+    await tester.scrollUntilVisible(
+      find.text('1.0.1 (74)'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+
     expect(find.text('1.0.1 (74)'), findsOneWidget);
     expect(find.text('1.0.0'), findsNothing);
   });

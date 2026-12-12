@@ -6,6 +6,7 @@ import '../models/money.dart';
 import '../models/settings_view_model.dart';
 import '../providers/exchange_rate_provider.dart';
 import '../providers/settings_controller.dart';
+import '../utils/currency_labels.dart';
 
 /// Shows a lightweight bottom sheet allowing the user to freely switch
 /// between their main accounting currency and any preferred display currency.
@@ -99,7 +100,7 @@ Future<void> showDisplayCurrencySheet(
                           ),
                         ),
                       ),
-                      title: Text('${c.label} (${c.code})'),
+                      title: Text(currencyName(c, ctx.locale)),
                       subtitle: c == settings.currency
                           ? Text('currency.main_accounting_tag'.tr())
                           : (settings.rateBetween(c, settings.currency) != null

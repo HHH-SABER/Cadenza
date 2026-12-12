@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0+79] - 2026-12-12
+
+* **Feat (Currency names):** Currency pickers and rows show the symbol and the code in every language, plus the Chinese name on a Chinese UI (for example `₺ TRY 土耳其里拉`); other languages show `₺ TRY` only.
+* **Feat (Rate lookup):** Settings → Currency → Rate lookup queries the live rate between any two currencies and converts an amount, without changing the rates you store.
+* **Feat (Rates):** Changing the main currency fetches the missing rate automatically while auto-fetch is on, and imported or restored subscriptions in a currency without a rate trigger a refresh.
+* **Fix:** The exchange rate sheet no longer claims rates are never downloaded when no live sync has happened yet.
+
 ## [2.0.0+78] - 2026-12-12
 
 * **Rename:** Subara → Cadenza (月序). The package name, application id (`io.devopen.subzilla` → `app.cadenza`), bundle ids, app group, method channels, WebDAV remote folder (`/Subara` → `/Cadenza`) and platform display names changed. Installs of the old app cannot upgrade in place — export a backup first.

@@ -29,7 +29,7 @@
 			"one": "1 rate",
 			"other": "{} rates"
 		},
-		"exchange_rates_hint": "You enter the rates; they're never downloaded.",
+		"exchange_rates_hint": "No live rates synced yet. Turn on auto-fetch below or tap Sync; you can also tap a currency to enter a rate by hand.",
 		"budget": "Monthly budget",
 		"budget_none": "Not set",
 		"budget_title": "Monthly budget",
@@ -387,7 +387,13 @@
 		"updated_with_source": "Updated {} • Source: {}",
 		"auto_fetch_title": "Auto-fetch live rates",
 		"auto_fetch_desc": "Automatically refresh market exchange rates in the background.",
-		"fetch_failed": "Could not reach live rate providers. Please check network or enter manually."
+		"fetch_failed": "Could not reach live rate providers. Please check network or enter manually.",
+		"lookup_title": "Rate lookup",
+		"lookup_desc": "Look up the live rate between any two currencies.",
+		"lookup_action": "Look up",
+		"lookup_amount": "Amount",
+		"lookup_from": "From",
+		"lookup_to": "To"
 	},
 	"currency": {
 		"select_display_currency": "Select Display Currency",

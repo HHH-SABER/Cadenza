@@ -20,12 +20,14 @@ import '../services/app_icon_service.dart';
 import '../services/live_activity_service.dart';
 import '../utils/app_name.dart';
 import '../utils/app_theme.dart';
+import '../utils/currency_labels.dart';
 import '../utils/notification_service.dart';
 import '../widgets/app_icon_picker.dart';
 import '../widgets/cadenza_app_bar.dart';
 import '../widgets/color_scheme_picker.dart';
 import '../widgets/display_currency_sheet.dart';
 import '../widgets/exchange_rate_dialog.dart';
+import '../widgets/rate_lookup_sheet.dart';
 import '../widgets/webdav_sync_sheet.dart';
 
 class SettingsScreen extends HookConsumerWidget {
@@ -98,14 +100,15 @@ class SettingsScreen extends HookConsumerWidget {
             children: [
               _SettingsTile(
                 title: 'settings.currency_unit'.tr(),
-                subtitle:
-                    '${settings.currency.label} (${settings.currency.displaySymbol})',
+                subtitle: currencyTitle(settings.currency, context.locale),
                 onTap: () => _showCurrencyBottomSheet(context, settings, ref),
               ),
               _SettingsTile(
                 title: 'currency.display_currency_title'.tr(),
-                subtitle:
-                    '${settings.effectiveDisplayCurrency.label} (${settings.effectiveDisplayCurrency.displaySymbol})',
+                subtitle: currencyTitle(
+                  settings.effectiveDisplayCurrency,
+                  context.locale,
+                ),
                 onTap: () => showDisplayCurrencySheet(context, ref, settings),
               ),
               _SettingsTile(
@@ -116,6 +119,11 @@ class SettingsScreen extends HookConsumerWidget {
                         settings.rateCount,
                       ),
                 onTap: () => _showExchangeRatesSheet(context),
+              ),
+              _SettingsTile(
+                title: 'rates.lookup_title'.tr(),
+                subtitle: 'rates.lookup_desc'.tr(),
+                onTap: () => showRateLookupSheet(context),
               ),
               _SettingsTile(
                 title: 'settings.budget'.tr(),
@@ -327,8 +335,7 @@ class SettingsScreen extends HookConsumerWidget {
                     itemBuilder: (_, i) {
                       final currency = Currency.values[i];
                       return _CurrencyOption(
-                        label: currency.label,
-                        symbol: currency.symbol,
+                        currency: currency,
                         isSelected: settings.currency == currency,
                         onTap: () {
                           Navigator.pop(context);
@@ -395,9 +402,10 @@ class SettingsScreen extends HookConsumerWidget {
 }
 
 /// Rates are stored relative to the main currency, so switching to a
-/// currency without a rate would drop them all. Ask for that one rate first
-/// (in the old main currency) so the others can be converted; cancelling
-/// keeps the current main currency and rates.
+/// currency without a rate would drop them all. Live rates are fetched first
+/// when auto-fetch is on; otherwise (or when that fails) the one missing rate
+/// is asked for in the old main currency, and cancelling keeps the current
+/// main currency and rates.
 Future<void> _changeMainCurrency(
   BuildContext context,
   WidgetRef ref,
@@ -408,13 +416,20 @@ Future<void> _changeMainCurrency(
   if (next != settings.currency &&
       settings.rateCount > 0 &&
       !settings.hasRate(next)) {
-    final edit = await showExchangeRateDialog(
-      context,
-      from: next,
-      main: settings.currency,
-    );
-    if (edit is! RateSet) return;
-    notifier.setExchangeRate(next, edit.rate);
+    if (settings.autoFetchExchangeRates) {
+      await ref.read(exchangeRateSyncProvider.notifier).refresh(force: true);
+    }
+    final latest = ref.read(settingsControllerProvider).value ?? settings;
+    if (!latest.hasRate(next)) {
+      if (!context.mounted) return;
+      final edit = await showExchangeRateDialog(
+        context,
+        from: next,
+        main: latest.currency,
+      );
+      if (edit is! RateSet) return;
+      notifier.setExchangeRate(next, edit.rate);
+    }
   }
   notifier.updateCurrency(next);
 }
@@ -558,7 +573,9 @@ class _ExchangeRateTile extends ConsumerWidget {
     final theme = Theme.of(context);
     return ListTile(
       title: Text('rates.equals'.tr(args: [currency.code])),
-      subtitle: Text(currency.label),
+      subtitle: showsChineseCurrencyNames(context.locale)
+          ? Text(currency.zhName)
+          : null,
       trailing: Text(
         rate == null ? '—' : '${formatRate(rate!)} ${main.symbol}',
         style: theme.textTheme.titleSmall?.copyWith(
@@ -977,22 +994,19 @@ class _ThemeOption extends StatelessWidget {
 
 class _CurrencyOption extends StatelessWidget {
   const _CurrencyOption({
-    required this.label,
-    required this.symbol,
+    required this.currency,
     required this.isSelected,
     required this.onTap,
   });
 
-  final String label;
-  final String symbol;
+  final Currency currency;
   final bool isSelected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      title: Text(label),
-      subtitle: Text(symbol),
+      title: Text(currencyTitle(currency, context.locale)),
       leading: isSelected
           ? Icon(
               Icons.radio_button_checked,

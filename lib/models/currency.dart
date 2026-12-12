@@ -1,23 +1,25 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 enum Currency {
-  try_('₺', 'Turkish Lira'),
-  usd(r'$', 'US Dollar'),
-  eur('€', 'Euro'),
-  gbp('£', 'British Pound'),
-  jpy('¥', 'Japanese Yen'),
-  cad(r'C$', 'Canadian Dollar'),
-  aud(r'A$', 'Australian Dollar'),
-  cny('¥', 'Chinese Yuan'),
-  hkd(r'HK$', 'Hong Kong Dollar'),
-  twd(r'NT$', 'New Taiwan Dollar'),
-  sgd(r'S$', 'Singapore Dollar'),
-  krw('₩', 'South Korean Won');
+  try_('₺', '土耳其里拉'),
+  usd(r'$', '美元'),
+  eur('€', '欧元'),
+  gbp('£', '英镑'),
+  jpy('¥', '日元'),
+  cad(r'C$', '加拿大元'),
+  aud(r'A$', '澳大利亚元'),
+  cny('¥', '人民币'),
+  hkd(r'HK$', '港元'),
+  twd(r'NT$', '新台币'),
+  sgd(r'S$', '新加坡元'),
+  krw('₩', '韩元');
 
-  const Currency(this.symbol, this.label);
+  const Currency(this.symbol, this.zhName);
 
   final String symbol;
-  final String label;
+
+  /// Shown only on a Chinese UI; every other language shows symbol and code.
+  final String zhName;
 
   /// ISO-style code for display ("TRY", "USD"); [name] is the stored key.
   String get code => name.replaceAll('_', '').toUpperCase();
