@@ -1,5 +1,6 @@
 name: cadenza
 description: "Cadenza (月序) is a powerful and intuitive Flutter application designed to help you manage your monthly subscriptions, track recurring expenses, and stay in control of your budget."
+author: HHH-SABER
 publish_to: 'none'
 
 version: 2.0.0+78

@@ -244,4 +244,6 @@ Katkıları seviyoruz! Yeni özellikler için fikirleriniz varsa veya bir hata b
 
 ## 📜 License / Lisans
 
+Maintained by [HHH-SABER](https://github.com/HHH-SABER).
+
 GNU GPL v3.0 — see [LICENSE](LICENSE). Cadenza is a fork of [DevOpen-io/Subara-Subscription-Manager](https://github.com/DevOpen-io/Subara-Subscription-Manager); see [NOTICE](NOTICE).
