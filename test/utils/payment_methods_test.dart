@@ -1,6 +1,6 @@
+import 'package:cadenza/models/sub_slice.dart';
+import 'package:cadenza/utils/payment_methods.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
-import 'package:subs_tracker/utils/payment_methods.dart';
 
 SubSlice _sub(double amount, {String? method, String? card}) => SubSlice(
   name: 'x',

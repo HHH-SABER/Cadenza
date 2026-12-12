@@ -11,7 +11,7 @@ import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
 import '../utils/billing_labels.dart';
 import '../widgets/brand_logo.dart';
-import '../widgets/sub_zilla_app_bar.dart';
+import '../widgets/cadenza_app_bar.dart';
 
 class CalendarScreen extends HookConsumerWidget {
   const CalendarScreen({super.key});
@@ -34,7 +34,7 @@ class CalendarScreen extends HookConsumerWidget {
         .toList();
 
     return Scaffold(
-      appBar: const SubaraAppBar(),
+      appBar: const CadenzaAppBar(),
       body: subsAsync.when(
         data: (subs) {
           final selectedEvents = selectedDay.value == null

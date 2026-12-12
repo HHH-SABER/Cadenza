@@ -1,6 +1,6 @@
+import 'package:cadenza/models/sub_slice.dart';
+import 'package:cadenza/services/widget_update_service.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
-import 'package:subs_tracker/services/widget_update_service.dart';
 
 void main() {
   group('WidgetUpdateService.buildWidgetData', () {

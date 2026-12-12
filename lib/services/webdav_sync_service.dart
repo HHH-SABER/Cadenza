@@ -225,7 +225,7 @@ class WebDavSyncService {
        _reopenDatabases = reopenDatabases,
        _transportFactory = transportFactory ?? PackageWebDavTransport.new;
 
-  static const remoteDir = '/Subara';
+  static const remoteDir = '/Cadenza';
   static const metaFileName = 'sync_meta.json';
   static const metaPath = '$remoteDir/$metaFileName';
   static const defaultDbFileNames = ['subs.db', 'settings.db', 'transactions.db'];
@@ -332,7 +332,7 @@ class WebDavSyncService {
       final transport = _transportFactory(config);
       final remoteFiles = await transport.listFiles(remoteDir);
       if (remoteFiles.isEmpty) {
-        return const SyncFailure(message: 'No backup found in /Subara.');
+        return const SyncFailure(message: 'No backup found in /Cadenza.');
       }
 
       final remoteMeta = remoteFiles.contains(metaFileName)

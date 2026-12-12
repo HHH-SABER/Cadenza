@@ -1,4 +1,4 @@
-package io.devopen.subzilla.widget
+package app.cadenza.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
@@ -14,7 +14,7 @@ import androidx.glance.layout.*
 import androidx.glance.text.*
 import androidx.glance.unit.ColorProvider
 import android.appwidget.AppWidgetManager
-import io.devopen.subzilla.MainActivityImpl
+import app.cadenza.MainActivityImpl
 import java.time.LocalDate
 
 // ── Color helpers ─────────────────────────────────────────────────────────────

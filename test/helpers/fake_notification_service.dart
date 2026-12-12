@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:cadenza/utils/mark_paid_payload.dart';
+import 'package:cadenza/utils/notification_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:subs_tracker/utils/mark_paid_payload.dart';
-import 'package:subs_tracker/utils/notification_service.dart';
 
 /// Records scheduling calls instead of talking to the platform plugin.
 class FakeNotificationService implements NotificationService {

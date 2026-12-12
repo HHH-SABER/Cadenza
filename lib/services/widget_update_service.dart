@@ -51,17 +51,17 @@ class WidgetUpdateService {
         HomeWidget.updateWidget(
           iOSName: 'MonthlySpendWidget',
           qualifiedAndroidName:
-              'io.devopen.subzilla.widget.MonthlySpendWidgetReceiver',
+              'app.cadenza.widget.MonthlySpendWidgetReceiver',
         ),
         HomeWidget.updateWidget(
           iOSName: 'NextDueWidget',
           qualifiedAndroidName:
-              'io.devopen.subzilla.widget.NextDueWidgetReceiver',
+              'app.cadenza.widget.NextDueWidgetReceiver',
         ),
         HomeWidget.updateWidget(
           iOSName: 'UpcomingWidget',
           qualifiedAndroidName:
-              'io.devopen.subzilla.widget.UpcomingWidgetReceiver',
+              'app.cadenza.widget.UpcomingWidgetReceiver',
         ),
       ]);
     } catch (_) {

@@ -1,16 +1,16 @@
 import 'dart:async';
 
+import 'package:cadenza/models/app_icon.dart';
+import 'package:cadenza/models/settings_view_model.dart';
+import 'package:cadenza/providers/settings_controller.dart';
+import 'package:cadenza/services/app_icon_service.dart';
+import 'package:cadenza/widgets/app_icon_picker.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:subs_tracker/models/app_icon.dart';
-import 'package:subs_tracker/models/settings_view_model.dart';
-import 'package:subs_tracker/providers/settings_controller.dart';
-import 'package:subs_tracker/services/app_icon_service.dart';
-import 'package:subs_tracker/widgets/app_icon_picker.dart';
 
 class _FakeSettings extends SettingsController {
   @override

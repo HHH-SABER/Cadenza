@@ -12,12 +12,12 @@ AppIconVariant appIconById(String? id) => appIconVariants.firstWhere(
   orElse: () => appIconVariants.first,
 );
 
-/// Switches the launcher icon through the `io.devopen.subzilla/app_icon`
+/// Switches the launcher icon through the `app.cadenza/app_icon`
 /// method channel (iOS alternate icons, Android activity-aliases).
 class AppIconService {
   const AppIconService();
 
-  static const _channel = MethodChannel('io.devopen.subzilla/app_icon');
+  static const _channel = MethodChannel('app.cadenza/app_icon');
 
   /// Throws [PlatformException] when the platform refuses.
   Future<void> setIcon(AppIconVariant variant) async {

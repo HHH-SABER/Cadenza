@@ -19,9 +19,9 @@ import '../providers/wrapped_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/payment_methods.dart';
 import '../widgets/bar_chart.dart';
+import '../widgets/cadenza_app_bar.dart';
 import '../widgets/display_currency_sheet.dart';
 import '../widgets/pie_chart.dart';
-import '../widgets/sub_zilla_app_bar.dart';
 import '../widgets/wrapped/wrapped_art.dart';
 
 enum _Period { month, quarter, year }
@@ -68,7 +68,7 @@ class AnalyticsScreen extends HookConsumerWidget {
     );
 
     return Scaffold(
-      appBar: const SubaraAppBar(),
+      appBar: const CadenzaAppBar(),
       body: slicesAsync.when(
         data: (slices) => settingsAsync.when(
           data: (settings) => _buildBody(

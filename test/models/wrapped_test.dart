@@ -1,9 +1,9 @@
+import 'package:cadenza/models/brand.dart';
+import 'package:cadenza/models/settings_view_model.dart';
+import 'package:cadenza/models/sub_slice.dart';
+import 'package:cadenza/models/wrapped.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/brand.dart';
-import 'package:subs_tracker/models/settings_view_model.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
-import 'package:subs_tracker/models/wrapped.dart';
 
 int _n = 0;
 

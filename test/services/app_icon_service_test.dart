@@ -1,12 +1,12 @@
+import 'package:cadenza/models/app_icon.dart';
+import 'package:cadenza/models/app_icon_variants.dart';
+import 'package:cadenza/services/app_icon_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/app_icon.dart';
-import 'package:subs_tracker/models/app_icon_variants.dart';
-import 'package:subs_tracker/services/app_icon_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('io.devopen.subzilla/app_icon');
+  const channel = MethodChannel('app.cadenza/app_icon');
   final calls = <MethodCall>[];
   var current = 'default';
 

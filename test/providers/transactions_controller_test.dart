@@ -1,19 +1,19 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cadenza/models/daily_transaction.dart';
+import 'package:cadenza/models/settings_view_model.dart';
+import 'package:cadenza/providers/settings_controller.dart';
+import 'package:cadenza/providers/subs_controller.dart';
+import 'package:cadenza/providers/transactions_controller.dart';
+import 'package:cadenza/services/transactions_db.dart';
+import 'package:cadenza/utils/notification_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:riverpod_annotation/experimental/persist.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:subs_tracker/models/daily_transaction.dart';
-import 'package:subs_tracker/models/settings_view_model.dart';
-import 'package:subs_tracker/providers/settings_controller.dart';
-import 'package:subs_tracker/providers/subs_controller.dart';
-import 'package:subs_tracker/providers/transactions_controller.dart';
-import 'package:subs_tracker/services/transactions_db.dart';
-import 'package:subs_tracker/utils/notification_service.dart';
 
 import '../helpers/fake_notification_service.dart';
 

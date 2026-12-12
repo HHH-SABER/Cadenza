@@ -1,5 +1,5 @@
+import 'package:cadenza/utils/manage_url.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/utils/manage_url.dart';
 
 void main() {
   test('adds https to a bare domain', () {

@@ -7,7 +7,7 @@ import '../models/daily_transaction.dart';
 import '../providers/settings_controller.dart';
 import '../providers/transactions_controller.dart';
 import '../utils/app_theme.dart';
-import '../widgets/sub_zilla_app_bar.dart';
+import '../widgets/cadenza_app_bar.dart';
 import '../widgets/transaction_form_sheet.dart';
 
 enum _TxFilter { all, expense, income }
@@ -30,7 +30,7 @@ class TransactionsScreen extends HookConsumerWidget {
     final bottomClearance = 96 + MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
-      appBar: const SubaraAppBar(),
+      appBar: const CadenzaAppBar(),
       floatingActionButton: Padding(
         padding: EdgeInsets.only(
           bottom: 84 + MediaQuery.paddingOf(context).bottom,

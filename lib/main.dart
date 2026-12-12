@@ -31,7 +31,7 @@ Future<void> main() async {
   await EasyLocalization.ensureInitialized();
   await LocalNotificationService.instance.init();
   if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-    await HomeWidget.setAppGroupId('group.io.devopen.subzilla');
+    await HomeWidget.setAppGroupId('group.app.cadenza');
   }
 
   runApp(
@@ -75,7 +75,7 @@ class MyApp extends ConsumerWidget {
 
     return MaterialApp.router(
       routerConfig: router,
-      title: 'Subara',
+      title: 'Cadenza',
       scrollBehavior: const _AppScrollBehavior(),
       localizationsDelegates: context.localizationDelegates,
       supportedLocales: context.supportedLocales,

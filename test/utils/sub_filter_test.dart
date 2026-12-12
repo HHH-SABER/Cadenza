@@ -1,7 +1,7 @@
+import 'package:cadenza/models/brand.dart';
+import 'package:cadenza/models/sub_slice.dart';
+import 'package:cadenza/utils/sub_filter.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/brand.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
-import 'package:subs_tracker/utils/sub_filter.dart';
 
 SubSlice _sub(
   String name, {

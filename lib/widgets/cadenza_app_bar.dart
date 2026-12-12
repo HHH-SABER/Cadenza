@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../layout/root_layout.dart';
 
-class SubaraAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const SubaraAppBar({this.trailing, super.key});
+class CadenzaAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const CadenzaAppBar({this.trailing, super.key});
 
   final Widget? trailing;
   @override

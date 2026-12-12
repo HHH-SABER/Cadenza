@@ -9,7 +9,7 @@ class LiveActivityChannel {
 
     init(binaryMessenger: FlutterBinaryMessenger) {
         channel = FlutterMethodChannel(
-            name: "io.devopen.subzilla/live_activity",
+            name: "app.cadenza/live_activity",
             binaryMessenger: binaryMessenger
         )
         channel.setMethodCallHandler { [weak self] call, result in
@@ -37,7 +37,7 @@ class LiveActivityChannel {
               let subs = try? JSONDecoder().decode([DueSub].self, from: data) else { return }
         guard let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Date()) else { return }
         let staleDate = Calendar.current.startOfDay(for: tomorrow)
-        let attributes = SubsDueAttributes(appName: "Subara")
+        let attributes = SubsDueAttributes(appName: "Cadenza")
         let state = SubsDueAttributes.ContentState(dueSubs: subs)
         let content = ActivityContent(state: state, staleDate: staleDate)
         do {

@@ -1,8 +1,8 @@
-name: subs_tracker
-description: "Subara is a powerful and intuitive Flutter application designed to help you manage your monthly subscriptions, track recurring expenses, and stay in control of your budget."
+name: cadenza
+description: "Cadenza (月序) is a powerful and intuitive Flutter application designed to help you manage your monthly subscriptions, track recurring expenses, and stay in control of your budget."
 publish_to: 'none'
 
-version: 1.3.0+77
+version: 2.0.0+78
 
 environment:
   sdk: ^3.10.7

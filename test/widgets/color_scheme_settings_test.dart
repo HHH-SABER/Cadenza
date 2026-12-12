@@ -1,7 +1,7 @@
+import 'package:cadenza/models/settings_view_model.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/settings_view_model.dart';
 
 void main() {
   group('SettingsViewModel colorScheme', () {

@@ -87,11 +87,11 @@ String subsToIcs(List<SubSlice> subs, DateTime now) {
   final lines = <String>[
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Subara//Subscriptions//EN',
+    'PRODID:-//Cadenza//Subscriptions//EN',
     'CALSCALE:GREGORIAN',
     for (final s in subs.where(_charges)) ...[
       'BEGIN:VEVENT',
-      'UID:${s.id.isEmpty ? s.name : s.id}@subara',
+      'UID:${s.id.isEmpty ? s.name : s.id}@cadenza',
       'DTSTAMP:$dtStamp',
       'DTSTART;VALUE=DATE:${_date(s.startDate).replaceAll('-', '')}',
       'RRULE:${_rrule(s)}',

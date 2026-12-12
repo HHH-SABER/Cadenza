@@ -1,11 +1,16 @@
 # Changelog
 
-All notable changes to Subara will be documented in this file.
+All notable changes to Cadenza will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [2.0.0+78] - 2026-12-12
+
+* **Rename:** Subara → Cadenza (月序). The package name, application id (`io.devopen.subzilla` → `app.cadenza`), bundle ids, app group, method channels, WebDAV remote folder (`/Subara` → `/Cadenza`) and platform display names changed. Installs of the old app cannot upgrade in place — export a backup first.
+* **Desktop:** Windows installers (single-file exe, MSI, setup.exe) are published with the release.
 
 ## [1.3.0+77] - 2026-12-11
 

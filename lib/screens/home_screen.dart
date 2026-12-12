@@ -22,9 +22,9 @@ import '../utils/billing_labels.dart';
 import '../utils/sub_filter.dart';
 import '../widgets/add_subs_dialog.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/cadenza_app_bar.dart';
 import '../widgets/display_currency_sheet.dart';
 import '../widgets/status_picker.dart';
-import '../widgets/sub_zilla_app_bar.dart';
 import '../widgets/wrapped/wrapped_art.dart';
 
 class HomeScreen extends HookConsumerWidget {
@@ -66,7 +66,7 @@ class HomeScreen extends HookConsumerWidget {
     return Scaffold(
       extendBody: true,
       resizeToAvoidBottomInset: false,
-      appBar: SubaraAppBar(
+      appBar: CadenzaAppBar(
         trailing: IconButton(
           icon: const Icon(Icons.add),
           onPressed: () => showModalBottomSheet<void>(

@@ -1,8 +1,8 @@
+import 'package:cadenza/utils/app_theme.dart';
+import 'package:cadenza/widgets/color_scheme_picker.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/utils/app_theme.dart';
-import 'package:subs_tracker/widgets/color_scheme_picker.dart';
 
 void main() {
   group('ColorSchemePicker', () {

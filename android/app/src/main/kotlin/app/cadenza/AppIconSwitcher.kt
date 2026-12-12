@@ -1,4 +1,4 @@
-package io.devopen.subzilla
+package app.cadenza
 
 import android.content.ComponentName
 import android.content.Context

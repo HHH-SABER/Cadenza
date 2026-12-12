@@ -1,7 +1,7 @@
+import 'package:cadenza/models/billing.dart';
+import 'package:cadenza/models/currency.dart';
+import 'package:cadenza/models/sub_slice.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/billing.dart';
-import 'package:subs_tracker/models/currency.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
 
 void main() {
   final sub = SubSlice(

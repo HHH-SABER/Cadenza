@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cadenza/models/brand.dart';
+import 'package:cadenza/models/currency.dart';
+import 'package:cadenza/providers/brands_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/brand.dart';
-import 'package:subs_tracker/models/currency.dart';
-import 'package:subs_tracker/providers/brands_provider.dart';
 
 void main() {
   group('Expanded brand catalog & upgrade merge', () {

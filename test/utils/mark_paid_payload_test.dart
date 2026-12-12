@@ -1,5 +1,5 @@
+import 'package:cadenza/utils/mark_paid_payload.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/utils/mark_paid_payload.dart';
 
 void main() {
   test('payload round-trips the sub and the charge day', () {

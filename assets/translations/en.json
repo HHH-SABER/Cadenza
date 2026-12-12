@@ -16,7 +16,7 @@
 		"select_language": "Select Language",
 		"about": "About",
 		"version": "Version",
-		"app_name": "Subara",
+		"app_name": "Cadenza",
 		"notifications_title": "Notifications",
 		"notify_due_today": "Due today reminders",
 		"notify_due_tomorrow": "Due tomorrow reminders",
@@ -154,7 +154,7 @@
 		"username_saved": "User Name Saved!",
 		"email_saved": "Email Saved!",
 		"username_label": "User Name",
-		"eyebrow": "WELCOME TO SUBARA",
+		"eyebrow": "WELCOME TO CADENZA",
 		"headline": "Take back control of every",
 		"headline_accent": "recurring charge.",
 		"subtitle": "Track subscriptions, see what's renewing, and stay on top of your budget — all stored privately on your device.",
@@ -446,9 +446,9 @@
 		"other": "Other"
 	},
 	"lock": {
-		"title": "Subara is locked",
+		"title": "Cadenza is locked",
 		"unlock": "Unlock",
-		"reason": "Unlock Subara"
+		"reason": "Unlock Cadenza"
 	},
 	"payment_methods": {
 		"credit_card": "Credit card",
@@ -549,7 +549,7 @@
 		"share": "Share",
 		"show_amounts": "Show amounts",
 		"share_failed": "Couldn't create the image. Try again.",
-		"share_text": "My year in subscriptions, made with Subara\nApp Store: {}\nGoogle Play: {}",
+		"share_text": "My year in subscriptions, made with Cadenza\nDownload: {}",
 		"top_subs_title": "Your top subscriptions",
 		"top_sub_share": "{}% of your year",
 		"saved_label": "Back in your pocket",
@@ -559,7 +559,7 @@
 		"card_subs_count": "Subscriptions",
 		"card_total": "Total spent",
 		"card_monthly": "Monthly average",
-		"card_store": "Get Subara on App Store & Google Play",
+		"card_store": "Get Cadenza on GitHub",
 		"banner_subtitle": "Dive into your year in subscriptions"
 	},
 	"webdav": {

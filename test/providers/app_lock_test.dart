@@ -1,6 +1,6 @@
+import 'package:cadenza/providers/app_lock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/providers/app_lock.dart';
 
 class FakeDeviceAuth implements DeviceAuth {
   FakeDeviceAuth({this.supported = true, this.succeed = true});

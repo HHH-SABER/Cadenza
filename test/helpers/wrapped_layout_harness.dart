@@ -1,15 +1,15 @@
 import 'dart:io';
 
+import 'package:cadenza/models/currency.dart';
+import 'package:cadenza/models/sub_slice.dart';
+import 'package:cadenza/models/wrapped.dart';
+import 'package:cadenza/widgets/wrapped/story_player.dart';
+import 'package:cadenza/widgets/wrapped/wrapped_slides.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:subs_tracker/models/currency.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
-import 'package:subs_tracker/models/wrapped.dart';
-import 'package:subs_tracker/widgets/wrapped/story_player.dart';
-import 'package:subs_tracker/widgets/wrapped/wrapped_slides.dart';
 
 SubSlice _sub(String id, String name, {SubStatus? status}) => SubSlice(
   id: id,

@@ -130,8 +130,8 @@ class LocalNotificationService implements NotificationService {
       android: initializationSettingsAndroid,
       iOS: initializationSettingsIOS,
       windows: const WindowsInitializationSettings(
-        appName: 'Subara',
-        appUserModelId: 'io.devopen.subzilla',
+        appName: 'Cadenza',
+        appUserModelId: 'app.cadenza',
         guid: '271996a9-d031-48f2-8f3b-b15e96d6af5b',
       ),
     );
@@ -189,7 +189,7 @@ class LocalNotificationService implements NotificationService {
     return android.canScheduleExactNotifications();
   }
 
-  static const _exactAlarms = MethodChannel('io.devopen.subzilla/exact_alarms');
+  static const _exactAlarms = MethodChannel('app.cadenza/exact_alarms');
 
   @override
   Future<void> requestExactReminders() async {

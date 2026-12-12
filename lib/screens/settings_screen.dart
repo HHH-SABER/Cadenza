@@ -21,10 +21,10 @@ import '../services/live_activity_service.dart';
 import '../utils/app_theme.dart';
 import '../utils/notification_service.dart';
 import '../widgets/app_icon_picker.dart';
+import '../widgets/cadenza_app_bar.dart';
 import '../widgets/color_scheme_picker.dart';
 import '../widgets/display_currency_sheet.dart';
 import '../widgets/exchange_rate_dialog.dart';
-import '../widgets/sub_zilla_app_bar.dart';
 import '../widgets/webdav_sync_sheet.dart';
 
 class SettingsScreen extends HookConsumerWidget {
@@ -35,7 +35,7 @@ class SettingsScreen extends HookConsumerWidget {
     final settingsAsync = ref.watch(settingsControllerProvider);
 
     return Scaffold(
-      appBar: const SubaraAppBar(),
+      appBar: const CadenzaAppBar(),
       body: settingsAsync.when(
         data: (settings) => _buildSettings(context, settings, ref),
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -173,7 +173,7 @@ class SettingsScreen extends HookConsumerWidget {
               const _VersionTile(),
               _SettingsTile(
                 title: 'settings.app_name'.tr(),
-                subtitle: 'Subara',
+                subtitle: 'Cadenza',
                 onTap: null,
               ),
             ],

@@ -1,8 +1,8 @@
+import 'package:cadenza/models/settings_view_model.dart';
+import 'package:cadenza/models/sub_slice.dart';
+import 'package:cadenza/services/export_formats.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/settings_view_model.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
-import 'package:subs_tracker/services/export_formats.dart';
 
 SubSlice _sub(
   String name, {
@@ -103,7 +103,7 @@ void main() {
       expect(out, contains('DTSTART;VALUE=DATE:20260115\r\n'));
       expect(out, contains('RRULE:FREQ=MONTHLY;INTERVAL=1\r\n'));
       expect(out, contains('SUMMARY:Netflix\r\n'));
-      expect(out, contains('UID:Netflix@subara\r\n'));
+      expect(out, contains('UID:Netflix@cadenza\r\n'));
     });
 
     test('month-end starts clamp to the last day like the app', () {

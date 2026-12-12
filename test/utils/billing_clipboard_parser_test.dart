@@ -1,6 +1,6 @@
+import 'package:cadenza/models/currency.dart';
+import 'package:cadenza/utils/billing_clipboard_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/currency.dart';
-import 'package:subs_tracker/utils/billing_clipboard_parser.dart';
 
 void main() {
   final now = DateTime(2026, 12, 12);

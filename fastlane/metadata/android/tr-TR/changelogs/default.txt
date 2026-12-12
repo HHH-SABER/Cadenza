@@ -1,6 +1,6 @@
-Subara'daki yenilikler:
+Cadenza'daki yenilikler:
 
-• Subara Wrapped: abonelik yılın, paylaşmaya hazır
+• Cadenza Wrapped: abonelik yılın, paylaşmaya hazır
 • Yeni kedi logo ve seçilebilir uygulama simgeleri (Ayarlar → Uygulama simgesi)
 • Hatırlatıcıları ertele, manuel ödemeleri bildirimden ödendi olarak işaretle
 • Paylaşılan abonelikler, aylık bütçe, uygulama kilidi

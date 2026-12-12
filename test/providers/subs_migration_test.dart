@@ -1,17 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:cadenza/models/billing.dart';
+import 'package:cadenza/models/settings_view_model.dart';
+import 'package:cadenza/models/sub_slice.dart';
+import 'package:cadenza/providers/settings_controller.dart';
+import 'package:cadenza/providers/subs_controller.dart';
+import 'package:cadenza/utils/notification_plan.dart';
+import 'package:cadenza/utils/notification_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod_annotation/experimental/persist.dart';
-import 'package:subs_tracker/models/billing.dart';
-import 'package:subs_tracker/models/settings_view_model.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
-import 'package:subs_tracker/providers/settings_controller.dart';
-import 'package:subs_tracker/providers/subs_controller.dart';
-import 'package:subs_tracker/utils/notification_plan.dart';
-import 'package:subs_tracker/utils/notification_service.dart';
 
 import '../helpers/fake_notification_service.dart';
 

@@ -26,7 +26,7 @@ import UserNotifications
   // ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES); "default" is the primary icon.
   private func registerAppIconChannel(messenger: FlutterBinaryMessenger) {
     let prefix = "AppIcon_"
-    let channel = FlutterMethodChannel(name: "io.devopen.subzilla/app_icon", binaryMessenger: messenger)
+    let channel = FlutterMethodChannel(name: "app.cadenza/app_icon", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
       switch call.method {
       case "get":

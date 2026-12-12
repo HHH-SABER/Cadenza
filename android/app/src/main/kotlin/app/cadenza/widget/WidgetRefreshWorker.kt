@@ -1,4 +1,4 @@
-package io.devopen.subzilla.widget
+package app.cadenza.widget
 
 import android.content.Context
 import androidx.glance.appwidget.updateAll

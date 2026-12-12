@@ -18,14 +18,10 @@ import 'wrapped_art.dart';
 /// Hairlines and empty tracks on the dark surface.
 const _track = Color(0xFF2E2829);
 
-const kAppStoreUrl = 'https://apps.apple.com/app/id6777425387';
-const kPlayStoreUrl =
-    'https://play.google.com/store/apps/details?id=io.devopen.subzilla';
+const kDownloadUrl = 'https://github.com/HHH-SABER/Cadenza';
 
-/// Caption with both store links, so a receiver on either platform can
-/// install.
-String wrappedShareText() =>
-    'wrapped.share_text'.tr(args: [kAppStoreUrl, kPlayStoreUrl]);
+/// Caption with the download link, so a receiver can install it.
+String wrappedShareText() => 'wrapped.share_text'.tr(args: [kDownloadUrl]);
 
 /// Writes [png] to a temp file and opens the share sheet. [origin] is the
 /// global rect the iPad share popover points at; without it iPad throws.
@@ -35,7 +31,7 @@ Future<void> shareWrappedPng(
   required Rect origin,
 }) async {
   final dir = await getTemporaryDirectory();
-  final file = File('${dir.path}/subara-wrapped-$year.png');
+  final file = File('${dir.path}/cadenza-wrapped-$year.png');
   await file.writeAsBytes(png, flush: true);
   await SharePlus.instance.share(
     ShareParams(
@@ -71,7 +67,7 @@ class ShareSlide extends HookWidget {
     // Post-frame: hooks can't read inherited widgets while initializing.
     useEffect(() {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) precacheImage(SubaraMark.image, context);
+        if (context.mounted) precacheImage(CadenzaMark.image, context);
       });
       return null;
     }, const []);
@@ -83,7 +79,7 @@ class ShareSlide extends HookWidget {
         final button = buttonContext.findRenderObject()! as RenderBox;
         final origin = button.localToGlobal(Offset.zero) & button.size;
         // Already cached by the effect above; waits only if a tap beats it.
-        await precacheImage(SubaraMark.image, context);
+        await precacheImage(CadenzaMark.image, context);
         final boundary =
             cardKey.currentContext!.findRenderObject()!
                 as RenderRepaintBoundary;
@@ -522,7 +518,7 @@ class _CardFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const SubaraMark(size: 26),
+        const CadenzaMark(size: 26),
         const SizedBox(width: 8),
         Text(
           'settings.app_name'.tr(),

@@ -1,8 +1,8 @@
+import 'package:cadenza/models/money.dart';
+import 'package:cadenza/models/settings_view_model.dart';
+import 'package:cadenza/models/sub_slice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/money.dart';
-import 'package:subs_tracker/models/settings_view_model.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
 
 SubSlice _sub(String name, double amount, [Currency? currency]) => SubSlice(
   id: name,

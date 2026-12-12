@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:cadenza/services/webdav_sync_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:subs_tracker/services/webdav_sync_service.dart';
 
 class _FakeWebDavTransport implements WebDavTransport {
   final Map<String, Uint8List> files = {};
@@ -59,7 +59,7 @@ void main() {
   );
 
   setUp(() {
-    tempDir = Directory.systemTemp.createTempSync('subara_webdav_test_');
+    tempDir = Directory.systemTemp.createTempSync('cadenza_webdav_test_');
     transport = _FakeWebDavTransport();
     lifecycleEvents = [];
     service = WebDavSyncService(
@@ -101,10 +101,10 @@ void main() {
     expect(outcome, isA<SyncSuccess>());
     final success = outcome as SyncSuccess;
     expect(success.syncedFiles, ['subs.db', 'settings.db']);
-    expect(transport.dirs.contains('/Subara'), isTrue);
-    expect(transport.files.containsKey('/Subara/subs.db'), isTrue);
-    expect(transport.files.containsKey('/Subara/settings.db'), isTrue);
-    expect(transport.files.containsKey('/Subara/sync_meta.json'), isTrue);
+    expect(transport.dirs.contains('/Cadenza'), isTrue);
+    expect(transport.files.containsKey('/Cadenza/subs.db'), isTrue);
+    expect(transport.files.containsKey('/Cadenza/settings.db'), isTrue);
+    expect(transport.files.containsKey('/Cadenza/sync_meta.json'), isTrue);
   });
 
   test('upload returns SyncConflict when remote is newer and overwrites on force', () async {
@@ -116,7 +116,7 @@ void main() {
         .subtract(const Duration(minutes: 5))
         .toUtc()
         .millisecondsSinceEpoch;
-    transport.files['/Subara/sync_meta.json'] = Uint8List.fromList(
+    transport.files['/Cadenza/sync_meta.json'] = Uint8List.fromList(
       utf8.encode(
         jsonEncode({
           'schemaVersion': 1,
@@ -138,7 +138,7 @@ void main() {
     );
     expect(forced, isA<SyncSuccess>());
     expect(
-      transport.files['/Subara/subs.db'],
+      transport.files['/Cadenza/subs.db'],
       _fakeSqliteBytes('local'),
     );
   });
@@ -153,8 +153,8 @@ void main() {
         .subtract(const Duration(hours: 3))
         .toUtc()
         .millisecondsSinceEpoch;
-    transport.files['/Subara/subs.db'] = _fakeSqliteBytes('remote-older');
-    transport.files['/Subara/sync_meta.json'] = Uint8List.fromList(
+    transport.files['/Cadenza/subs.db'] = _fakeSqliteBytes('remote-older');
+    transport.files['/Cadenza/sync_meta.json'] = Uint8List.fromList(
       utf8.encode(
         jsonEncode({
           'schemaVersion': 1,
@@ -180,7 +180,7 @@ void main() {
   test('pull rejects non-SQLite remote bytes before closing local DBs', () async {
     final subsFile = File(p.join(tempDir.path, 'subs.db'))
       ..writeAsBytesSync(_fakeSqliteBytes('untouched-local'));
-    transport.files['/Subara/subs.db'] = Uint8List.fromList(
+    transport.files['/Cadenza/subs.db'] = Uint8List.fromList(
       utf8.encode('<html>not a sqlite file</html>'),
     );
 

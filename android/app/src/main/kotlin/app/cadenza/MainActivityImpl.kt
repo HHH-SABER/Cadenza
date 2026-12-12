@@ -1,4 +1,4 @@
-package io.devopen.subzilla
+package app.cadenza
 
 import android.content.Intent
 import android.net.Uri
@@ -32,7 +32,7 @@ class MainActivityImpl : FlutterFragmentActivity() {
         }
         // Opens the "Alarms & reminders" screen for this app in both
         // directions; the notifications plugin only opens it to grant.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "io.devopen.subzilla/exact_alarms")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.cadenza/exact_alarms")
             .setMethodCallHandler { call, result ->
                 // Before Android 12 exact alarms need no permission and there
                 // is no screen to open.
@@ -50,7 +50,7 @@ class MainActivityImpl : FlutterFragmentActivity() {
                 }
             }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "io.devopen.subzilla/app_icon")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.cadenza/app_icon")
             .setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {

@@ -1,4 +1,4 @@
-package io.devopen.subzilla.widget
+package app.cadenza.widget
 
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter

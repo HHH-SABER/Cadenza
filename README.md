@@ -6,11 +6,11 @@
 
 <a id="english"></a>
 
-# Subara
+# Cadenza
 
-**Subara** is a powerful and intuitive Flutter application designed to help you manage your monthly subscriptions, track recurring expenses, and stay in control of your budget.
+**Cadenza** (月序) is a powerful and intuitive Flutter application designed to help you manage your monthly subscriptions, track recurring expenses, and stay in control of your budget.
 
-With recent major updates, Subara now offers an even smoother experience with enhanced performance, new features, and a polished design.
+With recent major updates, Cadenza now offers an even smoother experience with enhanced performance, new features, and a polished design.
 
 <div align="center">
   <h3>🏠 Home Screen</h3>
@@ -73,8 +73,8 @@ Follow these steps to download the source code and set up your development envir
 
 1.  **Clone the Repository**
     ```bash
-    git clone https://github.com/DevOpen-io/Subara.git
-    cd Subara
+    git clone https://github.com/HHH-SABER/Cadenza.git
+    cd Cadenza
     ```
 
 2.  **Install Dependencies**
@@ -105,29 +105,29 @@ Follow these steps to download the source code and set up your development envir
 
 We love contributions! If you have ideas for new features or have found a bug, here is how you can help:
 
--   **Report Issues**: Use the [GitHub Issues](https://github.com/DevOpen-io/Subara/issues) tab to report bugs or request features.
+-   **Report Issues**: Use the [GitHub Issues](https://github.com/HHH-SABER/Cadenza/issues) tab to report bugs or request features.
 -   **Submit Pull Requests**: Fork the repository, make your changes, and submit a PR. Please ensure your code follows the project's style and passes all tests.
 -   **Support**: Give the project a star ⭐ to show your support!
 
 ## 🔒 Privacy Policy
 
 -   Privacy Policy: [docs/privacy-policy.md](docs/privacy-policy.md)
--   Public URL (for store listing/in-app): https://github.com/DevOpen-io/Subs-Tracker-App/blob/main/docs/privacy-policy.md
+-   Public URL (for store listing/in-app): https://github.com/HHH-SABER/Cadenza/blob/main/docs/privacy-policy.md
 
 ## 📄 Terms & Conditions
 
 -   Terms & Conditions: [docs/terms-and-conditions.md](docs/terms-and-conditions.md)
--   Public URL (for store listing/in-app): https://github.com/DevOpen-io/Subs-Tracker-App/blob/main/docs/terms-and-conditions.md
+-   Public URL (for store listing/in-app): https://github.com/HHH-SABER/Cadenza/blob/main/docs/terms-and-conditions.md
 
 ---
 
 <a id="turkish"></a>
 
-# Subara
+# Cadenza
 
-**Subara**, aylık aboneliklerinizi yönetmenize, tekrarlayan harcamalarınızı takip etmenize ve bütçenizi kontrol altında tutmanıza yardımcı olmak için tasarlanmış güçlü ve sezgisel bir Flutter uygulamasıdır.
+**Cadenza** (月序), aylık aboneliklerinizi yönetmenize, tekrarlayan harcamalarınızı takip etmenize ve bütçenizi kontrol altında tutmanıza yardımcı olmak için tasarlanmış güçlü ve sezgisel bir Flutter uygulamasıdır.
 
-Son büyük güncellemelerle birlikte Subara, gelişmiş performans, yeni özellikler ve cilalanmış bir tasarımla çok daha akıcı bir deneyim sunuyor.
+Son büyük güncellemelerle birlikte Cadenza, gelişmiş performans, yeni özellikler ve cilalanmış bir tasarımla çok daha akıcı bir deneyim sunuyor.
 
 <div align="center">
   <h3>🏠 Ana Ekran</h3>
@@ -190,8 +190,8 @@ Kaynak kodunu indirmek ve geliştirme ortamınızı kurmak için aşağıdaki ad
 
 1.  **Depoyu Klonlayın**
     ```bash
-    git clone https://github.com/DevOpen-io/Subara.git
-    cd Subara
+    git clone https://github.com/HHH-SABER/Cadenza.git
+    cd Cadenza
     ```
 
 2.  **Bağımlılıkları Yükleyin**
@@ -222,22 +222,26 @@ Kaynak kodunu indirmek ve geliştirme ortamınızı kurmak için aşağıdaki ad
 
 Katkıları seviyoruz! Yeni özellikler için fikirleriniz varsa veya bir hata bulduysanız, işte nasıl yardımcı olabileceğiniz:
 
--   **Sorun Bildirin**: Hataları bildirmek veya özellik istemek için [GitHub Issues](https://github.com/DevOpen-io/Subara/issues) sekmesini kullanın.
+-   **Sorun Bildirin**: Hataları bildirmek veya özellik istemek için [GitHub Issues](https://github.com/HHH-SABER/Cadenza/issues) sekmesini kullanın.
 -   **Pull Request Gönderin**: Depoyu fork'layın, değişikliklerinizi yapın ve bir PR gönderin. Lütfen kodunuzun proje stiline uyduğundan ve tüm testleri geçtiğinden emin olun.
 -   **Destek**: Desteğinizi göstermek için projeye bir yıldız ⭐ verin!
 
 ## 🔒 Gizlilik Politikası
 
 -   Gizlilik Politikası: [docs/privacy-policy.md](docs/privacy-policy.md)
--   Herkese açık URL (mağaza listeleme/uygulama içi): https://github.com/DevOpen-io/Subs-Tracker-App/blob/main/docs/privacy-policy.md
+-   Herkese açık URL (mağaza listeleme/uygulama içi): https://github.com/HHH-SABER/Cadenza/blob/main/docs/privacy-policy.md
 
 ## 📄 Kullanım Koşulları
 
 -   Kullanım Koşulları: [docs/terms-and-conditions.md](docs/terms-and-conditions.md)
--   Herkese açık URL (mağaza listeleme/uygulama içi): https://github.com/DevOpen-io/Subs-Tracker-App/blob/main/docs/terms-and-conditions.md
+-   Herkese açık URL (mağaza listeleme/uygulama içi): https://github.com/HHH-SABER/Cadenza/blob/main/docs/terms-and-conditions.md
 
 ---
 
 ## 📈 Star History / Yıldız Geçmişi
 
-[![Star History Chart](https://api.star-history.com/svg?repos=DevOpen-io/Subara&type=Date)](https://star-history.com/#DevOpen-io/Subara&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=HHH-SABER/Cadenza&type=Date)](https://star-history.com/#HHH-SABER/Cadenza&Date)
+
+## 📜 License / Lisans
+
+GNU GPL v3.0 — see [LICENSE](LICENSE). Cadenza is a fork of [DevOpen-io/Subara-Subscription-Manager](https://github.com/DevOpen-io/Subara-Subscription-Manager); see [NOTICE](NOTICE).

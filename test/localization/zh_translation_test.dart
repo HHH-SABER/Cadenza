@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cadenza/models/currency.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/currency.dart';
 
 Map<String, String> _flattenLeaves(Map<String, dynamic> map, [String prefix = '']) {
   final out = <String, String>{};

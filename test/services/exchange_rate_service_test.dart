@@ -1,8 +1,8 @@
 import 'dart:convert';
 
+import 'package:cadenza/models/currency.dart';
+import 'package:cadenza/services/exchange_rate_service.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/currency.dart';
-import 'package:subs_tracker/services/exchange_rate_service.dart';
 
 void main() {
   group('ExchangeRateService', () {

@@ -1,5 +1,5 @@
+import 'package:cadenza/widgets/exchange_rate_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/widgets/exchange_rate_dialog.dart';
 
 void main() {
   test('formatRate trims trailing zeros', () {

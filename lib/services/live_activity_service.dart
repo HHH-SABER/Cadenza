@@ -9,7 +9,7 @@ class LiveActivityService {
   LiveActivityService._();
   static final instance = LiveActivityService._();
 
-  static const _channel = MethodChannel('io.devopen.subzilla/live_activity');
+  static const _channel = MethodChannel('app.cadenza/live_activity');
 
   /// [symbolOf] gives each subscription's own currency symbol (the JSON
   /// already carries a currency per entry).

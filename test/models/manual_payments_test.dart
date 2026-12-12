@@ -1,8 +1,8 @@
+import 'package:cadenza/models/billing.dart';
+import 'package:cadenza/models/sub_slice.dart';
+import 'package:cadenza/utils/notification_plan.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/billing.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
-import 'package:subs_tracker/utils/notification_plan.dart';
 
 SubSlice _manual({List<DateTime> paid = const [], bool autoRenew = false}) =>
     SubSlice(

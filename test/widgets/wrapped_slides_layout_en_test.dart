@@ -1,6 +1,6 @@
+import 'package:cadenza/widgets/wrapped/wrapped_slides.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/widgets/wrapped/wrapped_slides.dart';
 
 import '../helpers/wrapped_layout_harness.dart';
 

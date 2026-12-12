@@ -7,17 +7,17 @@
 
 import 'dart:async';
 
+import 'package:cadenza/main.dart';
+import 'package:cadenza/models/settings_view_model.dart';
+import 'package:cadenza/models/sub_slice.dart';
+import 'package:cadenza/providers/settings_controller.dart';
+import 'package:cadenza/providers/subs_controller.dart';
+import 'package:cadenza/utils/notification_service.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:subs_tracker/main.dart';
-import 'package:subs_tracker/models/settings_view_model.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
-import 'package:subs_tracker/providers/settings_controller.dart';
-import 'package:subs_tracker/providers/subs_controller.dart';
-import 'package:subs_tracker/utils/notification_service.dart';
 
 import 'helpers/fake_notification_service.dart';
 

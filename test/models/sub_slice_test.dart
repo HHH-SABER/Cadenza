@@ -1,5 +1,5 @@
+import 'package:cadenza/models/sub_slice.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
 
 void main() {
   group('SubSlice', () {

@@ -518,10 +518,10 @@ class _BurstPainter extends CustomPainter {
       old.outline != outline;
 }
 
-/// The Subara app icon: the cat on violet, in an app-icon rounded square.
+/// The Cadenza app icon: the cat on violet, in an app-icon rounded square.
 /// [ring] draws a thin outline, for flat slides close to the icon's colour.
-class SubaraMark extends StatelessWidget {
-  const SubaraMark({super.key, this.size = 28, this.ring});
+class CadenzaMark extends StatelessWidget {
+  const CadenzaMark({super.key, this.size = 28, this.ring});
 
   static const image = AssetImage('assets/App_Logo.png');
 

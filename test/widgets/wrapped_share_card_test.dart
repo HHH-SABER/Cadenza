@@ -1,13 +1,13 @@
 import 'dart:typed_data';
 
+import 'package:cadenza/models/sub_slice.dart';
+import 'package:cadenza/models/wrapped.dart';
+import 'package:cadenza/widgets/wrapped/story_player.dart';
+import 'package:cadenza/widgets/wrapped/wrapped_slides.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:subs_tracker/models/sub_slice.dart';
-import 'package:subs_tracker/models/wrapped.dart';
-import 'package:subs_tracker/widgets/wrapped/story_player.dart';
-import 'package:subs_tracker/widgets/wrapped/wrapped_slides.dart';
 
 WrappedStats _stats() {
   final netflix = SubSlice(
@@ -151,11 +151,9 @@ void main() {
     await _share(tester);
     expect(find.text('wrapped.share_failed'.tr()), findsOneWidget);
 
-    // The share text links both stores, App Store first.
+    // The share text links the download page.
     final text = wrappedShareText();
-    expect(text, contains(kAppStoreUrl));
-    expect(text, contains(kPlayStoreUrl));
-    expect(text.indexOf(kAppStoreUrl), lessThan(text.indexOf(kPlayStoreUrl)));
+    expect(text, contains(kDownloadUrl));
     expect(text, isNot(contains('{}')));
   });
 }

@@ -172,7 +172,7 @@ class _TopLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        SubaraMark(size: 20, ring: color),
+        CadenzaMark(size: 20, ring: color),
         const SizedBox(width: 8),
         Flexible(
           child: Text(

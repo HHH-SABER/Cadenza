@@ -1,6 +1,6 @@
+import 'package:cadenza/widgets/floating_sub_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:subs_tracker/widgets/floating_sub_card.dart';
 
 void main() {
   testWidgets('FloatingSubCard renders name and amount', (tester) async {
