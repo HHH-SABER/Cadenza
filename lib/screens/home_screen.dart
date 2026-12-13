@@ -285,6 +285,7 @@ class _ActiveList extends ConsumerWidget {
         if (s.status == SubStatus.cancelled) s,
     ];
     return ReorderableListView.builder(
+      buildDefaultDragHandles: false,
       footer: archived.isEmpty
           ? null
           : _ArchiveButton(archived: archived, settings: settings),
@@ -306,6 +307,7 @@ class _ActiveList extends ConsumerWidget {
           index: index,
           settings: settings,
           showYearly: showYearly,
+          reorderable: true,
         );
       },
     );
@@ -1293,15 +1295,24 @@ class _CompactSubscriptionTile extends ConsumerWidget {
     required this.index,
     required this.settings,
     required this.showYearly,
+    this.reorderable = false,
   });
 
   final SubSlice slice;
   final int index;
   final SettingsViewModel settings;
   final bool showYearly;
+  final bool reorderable;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final platform = Theme.of(context).platform;
+    final isDesktop =
+        platform == TargetPlatform.windows ||
+        platform == TargetPlatform.macOS ||
+        platform == TargetPlatform.linux ||
+        platform == TargetPlatform.fuchsia;
+    final showDesktopDragHandle = reorderable && isDesktop;
     // Your share when the cost is split.
     final billingCurrency = settings.currencyOf(slice);
     final displayCurrency = settings.effectiveDisplayCurrency;
@@ -1339,7 +1350,7 @@ class _CompactSubscriptionTile extends ConsumerWidget {
           : 'rates.missing_badge'.tr();
     }
 
-    return Padding(
+    final tile = Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: GestureDetector(
         onTap: () {
@@ -1446,11 +1457,35 @@ class _CompactSubscriptionTile extends ConsumerWidget {
                     ),
                 ],
               ),
+              if (showDesktopDragHandle) ...[
+                const SizedBox(width: 8),
+                ReorderableDragStartListener(
+                  index: index,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Icon(
+                        Icons.drag_handle,
+                        size: 18,
+                        color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       ),
     );
+    if (reorderable && !isDesktop) {
+      return ReorderableDelayedDragStartListener(
+        index: index,
+        child: tile,
+      );
+    }
+    return tile;
   }
 }
 

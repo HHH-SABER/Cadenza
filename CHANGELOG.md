@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.2+81] - 2026-12-13
+
+* **Fix (Desktop UI):** Disabled `ReorderableListView`'s overlaid default drag handle and moved the desktop drag handle inline to the right of the price column inside each subscription card, preventing it from overlapping dual-currency prices while keeping long-press reordering on mobile.
+
 ## [2.1.1+80] - 2026-12-13
 
 * **Fix (Windows data recovery):** Automatically recovers missing SQLite databases (`-wal`/`-shm` sidecars included) and `shared_preferences.json` from orphaned sibling app-support directories on startup before opening databases, preferring complete data roots and using atomic copy-then-rename without overwriting or deleting existing files.
