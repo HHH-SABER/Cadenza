@@ -82,5 +82,30 @@ void main() {
       expect(bill.amount, 88);
       expect(bill.currency, Currency.cny);
     });
+
+    test('reads a currency code or name written before the amount', () {
+      expect(parseBillText('USD 20.00', now: now).amount, 20);
+      expect(parseBillText('USD 20.00', now: now).currency, Currency.usd);
+      expect(parseBillText('HKD 68.50', now: now).amount, 68.5);
+      expect(parseBillText('HKD 68.50', now: now).currency, Currency.hkd);
+      expect(parseBillText('人民币 30.00', now: now).amount, 30);
+      expect(parseBillText('人民币 30.00', now: now).currency, Currency.cny);
+      expect(parseBillText('CNY 15.00', now: now).amount, 15);
+      expect(parseBillText('美元 20', now: now).currency, Currency.usd);
+    });
+
+    test('does not read a year or a date as the amount', () {
+      expect(parseBillText('人民币 2026年12月10日', now: now).hasAmount, isFalse);
+      expect(parseBillText('CNY 2026-12-02', now: now).hasAmount, isFalse);
+      expect(parseBillText('CNY 12月10日', now: now).hasAmount, isFalse);
+    });
+
+    test('does not read the reader as the merchant', () {
+      final bill = parseBillText('给您发送本期账单，金额 30.00 元', now: now);
+
+      expect(bill.merchant, isNull);
+      expect(bill.amount, 30);
+      expect(bill.currency, Currency.cny);
+    });
   });
 }

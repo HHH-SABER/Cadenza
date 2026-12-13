@@ -199,6 +199,113 @@ void main() {
     await dir.delete(recursive: true);
   });
 
+  test('migrates a v2 database and keeps existing rows', () async {
+    final dir = await Directory.systemTemp.createTemp('tx-migration-v3');
+    final path = p.join(dir.path, 'transactions.db');
+    final v2 = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 2,
+        onCreate: (db, version) async {
+          await db.execute('''
+            CREATE TABLE transactions (
+              id TEXT PRIMARY KEY,
+              amount REAL NOT NULL,
+              type TEXT NOT NULL,
+              category TEXT NOT NULL,
+              date TEXT NOT NULL,
+              note TEXT NOT NULL DEFAULT '',
+              currency TEXT,
+              fx_rate_at_charge REAL
+            )
+          ''');
+          await db.execute(
+            'CREATE INDEX idx_transactions_date ON transactions(date DESC)',
+          );
+        },
+      ),
+    );
+    await v2.insert('transactions', {
+      'id': 'v2-1',
+      'amount': 20.0,
+      'type': 'expense',
+      'category': 'other',
+      'date': DateTime(2026, 12, 10).toIso8601String(),
+      'note': 'v2 row',
+      'currency': 'usd',
+      'fx_rate_at_charge': 7.1,
+    });
+    await v2.close();
+
+    final db = TransactionsDb(dbPath: path, factory: databaseFactoryFfi);
+    await db.open();
+
+    final items = await db.getAll();
+    expect(items.single.id, 'v2-1');
+    expect(items.single.currency, Currency.usd);
+    expect(items.single.fxRateAtCharge, 7.1);
+    // Pre-v3 rows carry no base; their frozen rate stays main-relative.
+    expect(items.single.fxBaseCurrency, isNull);
+    expect(items.single.amountInMain(Currency.cny), closeTo(142, 0.001));
+
+    // The new column survives a write and a re-read.
+    await db.update(items.single.copyWith(fxBaseCurrency: Currency.cny));
+    expect((await db.getAll()).single.fxBaseCurrency, Currency.cny);
+
+    await db.close();
+    await dir.delete(recursive: true);
+  });
+
+  test(
+    'amountInMain crosses through the frozen base after a main switch',
+    () {
+      final tx = DailyTransaction(
+        id: 'fx-2',
+        amount: 20,
+        type: TransactionType.expense,
+        category: 'other',
+        date: DateTime(2026, 12, 10),
+        currency: Currency.usd,
+        fxRateAtCharge: 7.1, // USD -> CNY at charge time
+        fxBaseCurrency: Currency.cny,
+      );
+      double? cross(Currency from, Currency to) =>
+          from == Currency.cny && to == Currency.eur ? 0.13 : null;
+
+      // Main is now EUR: 20 USD -> CNY at the frozen rate, then CNY -> EUR.
+      expect(
+        tx.amountInMain(Currency.eur, convertBase: cross),
+        closeTo(20 * 7.1 * 0.13, 0.001),
+      );
+      // The frozen CNY amount must never be read as EUR without a usable
+      // cross rate.
+      expect(tx.amountInMain(Currency.eur), isNull);
+      expect(tx.amountInMain(Currency.gbp, convertBase: cross), isNull);
+      expect(
+        tx.amountInMain(Currency.eur, convertBase: (from, to) => -0.2),
+        isNull,
+      );
+      expect(
+        tx.amountInMain(Currency.eur, convertBase: (from, to) => double.nan),
+        isNull,
+      );
+      // The frozen base itself still converts directly.
+      expect(tx.amountInMain(Currency.cny), closeTo(142, 0.001));
+
+      // A legacy row without a base keeps the old main-relative meaning.
+      final legacy = DailyTransaction(
+        id: 'fx-3',
+        amount: 20,
+        type: TransactionType.expense,
+        category: 'other',
+        date: DateTime(2026, 12, 10),
+        currency: Currency.usd,
+        fxRateAtCharge: 7.1,
+      );
+      expect(legacy.amountInMain(Currency.cny), closeTo(142, 0.001));
+    },
+  );
+
   test('summarizeTransactions uses frozen rates and counts missing ones', () {
     final items = [
       DailyTransaction(

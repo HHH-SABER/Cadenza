@@ -1,6 +1,3 @@
-changeIcon: 
-	flutter pub run flutter_launcher_icons
-
 cleanRun:
 	flutter clean
 	flutter run

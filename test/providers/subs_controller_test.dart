@@ -109,4 +109,51 @@ void main() {
     final updated = await container.read(subsControllerProvider.future);
     expect(updated, isEmpty);
   });
+
+  test('high-value renewals are judged in their own currency', () {
+    const settings = SettingsViewModel(
+      theme: ThemeMode.light,
+      currency: Currency.usd,
+    );
+
+    for (final s in <SettingsViewModel?>[null, settings]) {
+      expect(isHighValueForDecision(500, Currency.jpy, s), isFalse);
+      expect(isHighValueForDecision(5000, Currency.jpy, s), isTrue);
+      expect(isHighValueForDecision(35, Currency.usd, s), isTrue);
+      expect(isHighValueForDecision(200, Currency.cny, s), isTrue);
+    }
+  });
+
+  test('desktop sweep toasts never reuse a reminder id', () async {
+    expect(SubsController.desktopSweepIdOffset, 10000);
+
+    final notifications = FakeNotificationService();
+    final container = ProviderContainer(
+      overrides: [
+        subsControllerProvider.overrideWith(TestSubsController.new),
+        settingsControllerProvider.overrideWith(FakeSettingsController.new),
+        notificationServiceProvider.overrideWithValue(notifications),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(subsControllerProvider.future);
+    container
+        .read(subsControllerProvider.notifier)
+        .addSlice(
+          SubSlice(
+            name: 'Netflix',
+            amount: 15,
+            color: 0xFF000000,
+            startDate: DateTime.now(),
+          ),
+        );
+
+    await container
+        .read(subsControllerProvider.notifier)
+        .sweepDesktopReminders();
+
+    expect(notifications.shown, isNotEmpty);
+    expect(notifications.shown.every((n) => n.id >= 10000), isTrue);
+  });
 }

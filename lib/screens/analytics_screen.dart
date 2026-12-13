@@ -145,7 +145,10 @@ class AnalyticsScreen extends HookConsumerWidget {
       transactions,
       start: txStart,
       endExclusive: txEnd,
-      amountOf: (tx) => tx.amountInMain(settings.currency),
+      amountOf: (tx) => tx.amountInMain(
+        settings.currency,
+        convertBase: settings.rateBetween,
+      ),
     );
     final mainToDisplay =
         settings.rateBetween(settings.currency, displayCurrency) ?? 1.0;

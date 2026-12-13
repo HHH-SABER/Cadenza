@@ -29,13 +29,16 @@ class TransactionsController extends _$TransactionsController {
 
   /// How many main-currency units one unit of [currency] is worth right now,
   /// frozen on the row so past spending doesn't move with the live rate.
-  /// Null for the main currency itself or when no rate is known.
-  double? _rateAtCharge(Currency? currency) {
+  /// Null for the main currency itself or when no rate is known. The rate is
+  /// recorded together with the main currency it was expressed in, so a
+  /// later main-currency switch can still convert it correctly.
+  ({double? rate, Currency? base}) _rateAtCharge(Currency? currency) {
     final settings = ref.read(settingsControllerProvider).value;
     if (settings == null || currency == null || currency == settings.currency) {
-      return null;
+      return (rate: null, base: null);
     }
-    return settings.rateFor(currency);
+    final rate = settings.rateFor(currency);
+    return (rate: rate, base: rate == null ? null : settings.currency);
   }
 
   Future<void> addTransaction({
@@ -47,6 +50,7 @@ class TransactionsController extends _$TransactionsController {
     Currency? currency,
   }) async {
     final db = await ref.read(transactionsDbProvider.future);
+    final frozen = _rateAtCharge(currency);
     final tx = DailyTransaction(
       id: DailyTransaction.newId(),
       amount: amount,
@@ -55,7 +59,8 @@ class TransactionsController extends _$TransactionsController {
       date: date,
       note: note.trim(),
       currency: currency,
-      fxRateAtCharge: _rateAtCharge(currency),
+      fxRateAtCharge: frozen.rate,
+      fxBaseCurrency: frozen.base,
     );
     await db.insert(tx);
     final current = state.value ?? const <DailyTransaction>[];
@@ -68,8 +73,9 @@ class TransactionsController extends _$TransactionsController {
     final previous = current.where((t) => t.id == updated.id).firstOrNull;
     // A changed currency needs a fresh rate; an unchanged one keeps the
     // frozen value so history doesn't drift.
+    final frozen = _rateAtCharge(updated.currency);
     final tx = previous != null && previous.currency != updated.currency
-        ? updated.withRateAtCharge(_rateAtCharge(updated.currency))
+        ? updated.withRateAtCharge(frozen.rate, baseCurrency: frozen.base)
         : updated;
     await db.update(tx);
     state = AsyncData(

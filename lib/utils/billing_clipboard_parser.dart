@@ -74,6 +74,19 @@ final _amountBeforeCurrency = RegExp(
   r'(HK\$|NT\$|S\$|JP¥|C\$|A\$|[$¥￥€£₩₺])\s*(\d[\d,]*(?:[.,]\d{1,2})?)',
 );
 
+/// Amounts written with the currency code or name first: "USD 20.00",
+/// "人民币 30.00". Checked after [_amountAfterCurrency] so a trailing date
+/// ("15.99 USD 12/02/2026") keeps matching the amount-first form. The
+/// lookaheads keep a code glued to a longer word ("COUNTRY 15") and a plain
+/// date ("人民币 2026年", "CNY 2026-12-02", "CNY 12月10日") out.
+final _codeBeforeAmount = RegExp(
+  '(?<![A-Za-z])(HKD|TWD|SGD|JPY|KRW|CAD|AUD|USD|EUR|GBP|CNY|RMB|TRY|'
+  '美元|美金|人民币|港币|新台币|新加坡元|日元|韩元|加元|澳元|欧元|英镑)'
+  r'\s*(?!\d{4}\s*年)(?!\d{4}\s*[-/]\s*\d{1,2})(?!\d{1,2}\s*月\s*\d{1,2}\s*日)'
+  r'(\d[\d,]*(?:[.,]\d{1,2})?)(?!\d)',
+  caseSensitive: false,
+);
+
 final _isoDate = RegExp(r'(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})');
 final _cnDate = RegExp(r'(\d{1,2})\s*月\s*(\d{1,2})\s*日');
 final _slashDate = RegExp(r'(\d{1,2})/(\d{1,2})/(20\d{2})');
@@ -81,8 +94,7 @@ final _slashDate = RegExp(r'(\d{1,2})/(\d{1,2})/(20\d{2})');
 final _merchantPatterns = <RegExp>[
   RegExp(r'向\s*([^，,。；;\n]{2,40}?)\s*(?:扣款|支付|付款|消费|转账)'),
   RegExp(r'(?:商户|商家|收款方)\s*[:：]\s*([^，,。；;\n]{2,40})'),
-  RegExp(r'(?:付款|支付|转账)\s*给\s*([^，,。；;\n]{2,40})'),
-  RegExp(r'给\s*([^，,。；;\n]{2,40})'),
+  RegExp(r'(?:付款|支付|转账)[^，,。；;\n]{0,20}?\s*给\s*([^，,。；;\n]{2,40})'),
   RegExp(
     r"(?:payment to|charged by|receipt from|from)\s+([A-Za-z0-9][\w .&'-]{1,40})",
     caseSensitive: false,
@@ -121,6 +133,13 @@ ParsedBill parseBillText(String raw, {DateTime? now}) {
   if (after != null) {
     final currency = _currencyOf(after.group(2)!);
     final amount = _toDouble(after.group(1)!);
+    if (currency != null && amount != null) return (amount, currency);
+  }
+
+  final codeFirst = _codeBeforeAmount.firstMatch(text);
+  if (codeFirst != null) {
+    final currency = _currencyOf(codeFirst.group(1)!);
+    final amount = _toDouble(codeFirst.group(2)!);
     if (currency != null && amount != null) return (amount, currency);
   }
 

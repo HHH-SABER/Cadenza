@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.1+80] - 2026-12-13
+
+* **Fix (Windows data recovery):** Automatically recovers missing SQLite databases (`-wal`/`-shm` sidecars included) and `shared_preferences.json` from orphaned sibling app-support directories on startup before opening databases, preferring complete data roots and using atomic copy-then-rename without overwriting or deleting existing files.
+* **Fix (Ledger FX):** Stores the base currency (`fx_base_currency`, DB schema v3) alongside each transaction's frozen `fx_rate_at_charge` so historical amounts cross-convert accurately after switching the main currency instead of misreading the old base amount.
+* **Fix (Reminders):** Evaluates high-value auto-renewal decision reminders using CNY/USD conversion or per-currency fallback thresholds instead of comparing raw numbers across currencies, and offsets desktop sweep toast notification IDs (`10000+`) so they never collide with scheduled reminders (`0..63`).
+* **Fix (Rate lookup):** Drops stale out-of-order responses in the live rate lookup sheet so a slower earlier query cannot overwrite a newer selection.
+* **Fix (Bill paste):** Recognizes currency codes and Chinese currency names written before the amount (e.g. `USD 20.00`, `人民币 30.00`) while ignoring dates/years, and prevents generic `给...` phrases from being parsed as the merchant name.
+* **Chore:** Removed three unused root screenshots, dropped the legacy `flutter_icons` block in `pubspec.yaml` and `changeIcon` target in `Makefile`, and updated `CLAUDE.md` localization/persistence notes.
+
 ## [2.1.0+79] - 2026-12-12
 
 * **Feat (Currency names):** Currency pickers and rows show the symbol and the code in every language, plus the Chinese name on a Chinese UI (for example `₺ TRY 土耳其里拉`); other languages show `₺ TRY` only.

@@ -89,6 +89,9 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
+            // path_provider reads these two on Windows and puts the app's data
+            // under %APPDATA%\<CompanyName>\<ProductName>, so changing either
+            // relocates the databases. See lib/utils/support_data_recovery.dart.
             VALUE "CompanyName", "HHH-SABER" "\0"
             VALUE "FileDescription", "cadenza" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"

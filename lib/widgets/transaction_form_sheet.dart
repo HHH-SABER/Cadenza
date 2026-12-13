@@ -113,6 +113,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
           note: _noteCtrl.text.trim(),
           currency: _currency,
           fxRateAtCharge: existing.fxRateAtCharge,
+          fxBaseCurrency: existing.fxBaseCurrency,
         ),
       );
     } else {

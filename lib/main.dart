@@ -8,13 +8,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite_common_ffi/sqflite_common_ffi.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'config/router_config.dart';
 import 'providers/settings_controller.dart';
 import 'providers/theme_provider.dart';
 import 'utils/app_name.dart';
 import 'utils/notification_service.dart';
+import 'utils/support_data_recovery.dart';
 import 'widgets/app_lock_gate.dart';
 
 Future<void> main() async {
@@ -23,7 +24,14 @@ Future<void> main() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
     final supportDir = await getApplicationSupportDirectory();
-    final dbDir = Directory(p.join(supportDir.path, 'databases'));
+    if (Platform.isWindows) {
+      try {
+        await recoverSupportFiles(currentRoot: supportDir);
+      } catch (e) {
+        debugPrint('Support data recovery skipped: $e');
+      }
+    }
+    final dbDir = Directory(p.join(supportDir.path, databaseFolder));
     if (!dbDir.existsSync()) {
       dbDir.createSync(recursive: true);
     }

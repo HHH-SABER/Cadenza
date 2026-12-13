@@ -59,6 +59,41 @@ String _newUniqueId(Set<String> seen) {
   return id;
 }
 
+/// What counts as a high-value charge in each currency, used when no rate is
+/// available to convert into CNY or USD.
+const _highValueFallbacks = <Currency, double>{
+  Currency.cny: 200,
+  Currency.usd: 30,
+  Currency.eur: 28,
+  Currency.gbp: 24,
+  Currency.jpy: 4500,
+  Currency.krw: 40000,
+  Currency.hkd: 230,
+  Currency.twd: 950,
+  Currency.sgd: 40,
+  Currency.cad: 40,
+  Currency.aud: 45,
+  Currency.try_: 1000,
+};
+
+/// Whether [amount] billed in [billing] is worth a "keep it or not?" reminder.
+/// The user's rates decide whenever they can express the amount in CNY or
+/// USD; otherwise each currency is compared against its own equivalent, so
+/// ¥500 JPY is not treated like ¥500 CNY.
+bool isHighValueForDecision(
+  double amount,
+  Currency billing,
+  SettingsViewModel? settings,
+) {
+  if (settings != null) {
+    final inCny = settings.convert(amount, from: billing, to: Currency.cny);
+    if (inCny != null) return inCny >= 200;
+    final inUsd = settings.convert(amount, from: billing, to: Currency.usd);
+    if (inUsd != null) return inUsd >= 30;
+  }
+  return amount >= (_highValueFallbacks[billing] ?? 200);
+}
+
 @Riverpod(keepAlive: true)
 Future<Storage<String, String>> subsStorage(Ref ref) async {
   final storage = await JsonSqFliteStorage.open(
@@ -287,17 +322,14 @@ class SubsController extends _$SubsController {
 
   Future<void> _scheduling = Future.value();
 
-  /// A self-renewing charge worth at least this much in the main currency is
-  /// flagged a week ahead, so the user can still decide to cancel it.
-  static const _decisionAmountThreshold = 200;
-
   /// Whether [sub] is worth a "keep it or not?" reminder before it renews.
   bool _wantsDecisionReminder(SubSlice sub, SettingsViewModel? settings) {
     if (!sub.autoRenew) return false;
     if (sub.frequency == Frequency.yearly) return true;
-    if (settings == null) return false;
-    final inMain = settings.toMain(sub.myAmount, settings.currencyOf(sub));
-    return inMain != null && inMain >= _decisionAmountThreshold;
+    final billing = settings == null
+        ? (sub.currency ?? Currency.cny)
+        : settings.currencyOf(sub);
+    return isHighValueForDecision(sub.myAmount, billing, settings);
   }
 
   /// Replaces all pending reminders with the plan for [subs] (defaults to the
@@ -342,6 +374,10 @@ class SubsController extends _$SubsController {
 
   String? _sweptDay;
 
+  /// Sweep toasts start here so their ids never collide with the scheduled
+  /// reminders, which use 0..63.
+  static const desktopSweepIdOffset = 10000;
+
   /// Desktop reminders can't repeat, so charges due today or tomorrow and
   /// overdue manual charges get a toast instead, once per day.
   Future<void> sweepDesktopReminders() async {
@@ -356,7 +392,7 @@ class SubsController extends _$SubsController {
     try {
       final service = ref.read(notificationServiceProvider);
       final title = 'notifications.title'.tr();
-      var id = 0;
+      var id = desktopSweepIdOffset;
       for (final sub in dueForDesktopSweep(subs, now)) {
         final body = sub.isOverdue(now)
             ? 'notifications.overdue'.tr(args: [sub.name])

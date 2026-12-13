@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cadenza/models/daily_transaction.dart';
+import 'package:cadenza/models/money.dart';
 import 'package:cadenza/models/settings_view_model.dart';
 import 'package:cadenza/providers/settings_controller.dart';
 import 'package:cadenza/providers/subs_controller.dart';
@@ -183,5 +184,75 @@ void main() {
     expect(rows(container).single.currency, isNull);
     expect(rows(container).single.fxRateAtCharge, isNull);
     expect(december(container).totalExpense, 25);
+  });
+
+  test('rows keep their frozen base and cross into a new main currency', () async {
+    final container = await loaded();
+    await container
+        .read(transactionsControllerProvider.notifier)
+        .addTransaction(
+          amount: 20,
+          type: TransactionType.expense,
+          category: 'other',
+          date: DateTime(2026, 12, 10),
+          currency: Currency.usd,
+        );
+
+    final frozen = rows(container).single;
+    expect(frozen.fxRateAtCharge, 7.1);
+    expect(frozen.fxBaseCurrency, Currency.cny);
+
+    final settings = container.read(settingsControllerProvider.notifier);
+    settings
+      ..setExchangeRate(Currency.eur, 7.8)
+      ..updateCurrency(Currency.eur);
+    final model = container.read(settingsControllerProvider).value!;
+
+    // 20 USD -> 142 CNY at the frozen rate, then CNY -> EUR at 1/7.8.
+    final summary = summarizeTransactions(
+      rows(container),
+      start: DateTime(2026, 12),
+      endExclusive: DateTime(2027),
+      amountOf: (tx) => tx.amountInMain(
+        Currency.eur,
+        convertBase: model.rateBetween,
+      ),
+    );
+    expect(summary.totalExpense, closeTo(20 * 7.1 / 7.8, 0.001));
+    expect(summary.missingRateCount, 0);
+  });
+
+  test('rows with a foreign frozen base drop out when the cross rate is missing', () async {
+    final container = await loaded();
+    await container
+        .read(transactionsControllerProvider.notifier)
+        .addTransaction(
+          amount: 20,
+          type: TransactionType.expense,
+          category: 'other',
+          date: DateTime(2026, 12, 10),
+          currency: Currency.usd,
+        );
+    expect(rows(container).single.fxBaseCurrency, Currency.cny);
+
+    // Switch the main currency without a rate for it: every stored rate is
+    // dropped, so the frozen base can't be crossed into the new main.
+    container
+        .read(settingsControllerProvider.notifier)
+        .updateCurrency(Currency.eur);
+    final model = container.read(settingsControllerProvider).value!;
+
+    final summary = summarizeTransactions(
+      rows(container),
+      start: DateTime(2026, 12),
+      endExclusive: DateTime(2027),
+      amountOf: (tx) => tx.amountInMain(
+        Currency.eur,
+        convertBase: model.rateBetween,
+      ),
+    );
+    expect(summary.totalExpense, 0);
+    expect(summary.expenseCount, 0);
+    expect(summary.missingRateCount, 1);
   });
 }

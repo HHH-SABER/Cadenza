@@ -37,6 +37,10 @@ class _RateLookupSheetState extends ConsumerState<RateLookupSheet> {
   String? _source;
   DateTime? _fetchedAt;
 
+  /// Bumped on every lookup, so an answer that arrives after a newer request
+  /// was sent can be dropped instead of overwriting the newer result.
+  int _lookupSeq = 0;
+
   @override
   void initState() {
     super.initState();
@@ -56,6 +60,7 @@ class _RateLookupSheetState extends ConsumerState<RateLookupSheet> {
   }
 
   Future<void> _lookup() async {
+    final seq = ++_lookupSeq;
     if (_from == _to) {
       setState(() {
         _loading = false;
@@ -77,7 +82,7 @@ class _RateLookupSheetState extends ConsumerState<RateLookupSheet> {
           .read(exchangeRateServiceProvider)
           .fetchLatestRates(_from);
       final rate = result.rateTo(_to);
-      if (!mounted) return;
+      if (!mounted || seq != _lookupSeq) return;
       setState(() {
         _loading = false;
         _rate = rate;
@@ -86,7 +91,7 @@ class _RateLookupSheetState extends ConsumerState<RateLookupSheet> {
         _fetchedAt = result.fetchedAt;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || seq != _lookupSeq) return;
       setState(() {
         _loading = false;
         _failed = true;

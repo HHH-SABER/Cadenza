@@ -4,6 +4,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../models/daily_transaction.dart';
+import '../models/money.dart';
 import '../providers/settings_controller.dart';
 import '../providers/transactions_controller.dart';
 import '../utils/app_theme.dart';
@@ -18,9 +19,8 @@ class TransactionsScreen extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final txAsync = ref.watch(transactionsControllerProvider);
-    final mainCurrency = ref.watch(
-      settingsControllerProvider.select((s) => s.value?.currency),
-    );
+    final settings = ref.watch(settingsControllerProvider.select((s) => s.value));
+    final mainCurrency = settings?.currency;
     final currencySymbol = mainCurrency?.symbol ?? '';
     final selectedMonth = useState(
       DateTime(DateTime.now().year, DateTime.now().month),
@@ -50,9 +50,12 @@ class TransactionsScreen extends HookConsumerWidget {
             start: monthStart,
             endExclusive: monthEnd,
             // Historical rows keep the rate of their charge date.
-            amountOf: mainCurrency == null
+            amountOf: settings == null
                 ? null
-                : (tx) => tx.amountInMain(mainCurrency),
+                : (tx) => tx.amountInMain(
+                    settings.currency,
+                    convertBase: settings.rateBetween,
+                  ),
           );
           final visible = [
             for (final item in items)

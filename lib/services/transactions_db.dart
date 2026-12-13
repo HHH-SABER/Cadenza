@@ -28,7 +28,7 @@ class TransactionsDb {
     _db = await dbFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE $tableName (
@@ -39,7 +39,8 @@ class TransactionsDb {
               date TEXT NOT NULL,
               note TEXT NOT NULL DEFAULT '',
               currency TEXT,
-              fx_rate_at_charge REAL
+              fx_rate_at_charge REAL,
+              fx_base_currency TEXT
             )
           ''');
           await db.execute(
@@ -51,6 +52,11 @@ class TransactionsDb {
             await db.execute('ALTER TABLE $tableName ADD COLUMN currency TEXT');
             await db.execute(
               'ALTER TABLE $tableName ADD COLUMN fx_rate_at_charge REAL',
+            );
+          }
+          if (oldVersion < 3) {
+            await db.execute(
+              'ALTER TABLE $tableName ADD COLUMN fx_base_currency TEXT',
             );
           }
         },

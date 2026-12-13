@@ -54,6 +54,7 @@ class DailyTransaction {
     this.note = '',
     this.currency,
     this.fxRateAtCharge,
+    this.fxBaseCurrency,
   });
 
   factory DailyTransaction.fromMap(Map<String, Object?> map) {
@@ -67,6 +68,7 @@ class DailyTransaction {
       note: map['note'] as String? ?? '',
       currency: Currency.fromCode(map['currency'] as String?),
       fxRateAtCharge: (map['fx_rate_at_charge'] as num?)?.toDouble(),
+      fxBaseCurrency: Currency.fromCode(map['fx_base_currency'] as String?),
     );
   }
 
@@ -92,12 +94,30 @@ class DailyTransaction {
   /// the charge date, frozen at write time so history doesn't drift.
   final double? fxRateAtCharge;
 
+  /// The main currency [fxRateAtCharge] was expressed in when it was
+  /// frozen; null on legacy rows, where the rate is read as main-relative
+  /// for backwards compatibility.
+  final Currency? fxBaseCurrency;
+
   /// [amount] in [main], or null when the charge-time rate is missing.
-  double? amountInMain(Currency main) {
+  ///
+  /// When [fxBaseCurrency] differs from [main] (the user switched the main
+  /// currency after the charge), [convertBase] must supply the rate from the
+  /// frozen base into [main]; the old base amount can never be read as the
+  /// new main currency directly.
+  double? amountInMain(
+    Currency main, {
+    double? Function(Currency from, Currency to)? convertBase,
+  }) {
     final from = currency;
     if (from == null || from == main) return amount;
     final rate = fxRateAtCharge;
-    return rate != null && rate > 0 ? amount * rate : null;
+    if (rate == null || rate <= 0) return null;
+    final base = fxBaseCurrency;
+    if (base == null || base == main) return amount * rate;
+    final cross = convertBase?.call(base, main);
+    if (cross == null || !cross.isFinite || cross <= 0) return null;
+    return amount * rate * cross;
   }
 
   Map<String, Object?> toMap() => {
@@ -109,6 +129,7 @@ class DailyTransaction {
     'note': note,
     'currency': currency?.name,
     'fx_rate_at_charge': fxRateAtCharge,
+    'fx_base_currency': fxBaseCurrency?.name,
   };
 
   DailyTransaction copyWith({
@@ -120,6 +141,7 @@ class DailyTransaction {
     String? note,
     Currency? currency,
     double? fxRateAtCharge,
+    Currency? fxBaseCurrency,
   }) => DailyTransaction(
     id: id ?? this.id,
     amount: amount ?? this.amount,
@@ -129,20 +151,24 @@ class DailyTransaction {
     note: note ?? this.note,
     currency: currency ?? this.currency,
     fxRateAtCharge: fxRateAtCharge ?? this.fxRateAtCharge,
+    fxBaseCurrency: fxBaseCurrency ?? this.fxBaseCurrency,
   );
 
   /// Copy with the charge-time rate replaced; null clears it, which
-  /// [copyWith] can't do.
-  DailyTransaction withRateAtCharge(double? rate) => DailyTransaction(
-    id: id,
-    amount: amount,
-    type: type,
-    category: category,
-    date: date,
-    note: note,
-    currency: currency,
-    fxRateAtCharge: rate,
-  );
+  /// [copyWith] can't do. [baseCurrency] is the main currency the new rate
+  /// is expressed in; null clears it too.
+  DailyTransaction withRateAtCharge(double? rate, {Currency? baseCurrency}) =>
+      DailyTransaction(
+        id: id,
+        amount: amount,
+        type: type,
+        category: category,
+        date: date,
+        note: note,
+        currency: currency,
+        fxRateAtCharge: rate,
+        fxBaseCurrency: baseCurrency,
+      );
 
   @override
   bool operator ==(Object other) =>
@@ -155,7 +181,8 @@ class DailyTransaction {
           other.date == date &&
           other.note == note &&
           other.currency == currency &&
-          other.fxRateAtCharge == fxRateAtCharge;
+          other.fxRateAtCharge == fxRateAtCharge &&
+          other.fxBaseCurrency == fxBaseCurrency;
 
   @override
   int get hashCode => Object.hash(
@@ -167,6 +194,7 @@ class DailyTransaction {
     note,
     currency,
     fxRateAtCharge,
+    fxBaseCurrency,
   );
 }
 
