@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Update APK download locations shared via FileProvider. -->
+    <cache-path name="cadenza_updates" path="cadenza_updates/"/>
+    <external-cache-path name="cadenza_updates_ext" path="cadenza_updates/"/>
+</paths>

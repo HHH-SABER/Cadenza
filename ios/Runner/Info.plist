@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>用于扫描桌面端 Cadenza 二维码以直连同步数据。</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Cadenza uses Face ID to unlock the app when App lock is on.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
@@ -68,6 +70,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>用于在局域网内与桌面端 Cadenza 同步订阅和记账数据。</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 </dict>

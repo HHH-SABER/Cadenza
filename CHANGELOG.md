@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0+83] - 2026-12-15
+
+* **Fix (Mobile WebDAV sync):** Fixed the Android close-then-invalidate race where listening UI reopened unlinked empty SQLite inodes before disk replacement; added consistent upload snapshots around database close/reopen, included `brands.db` in backups, backed up WAL/SHM sidecars atomically, and skipped false timestamp conflict alerts when pulling on a fresh empty install.
+* **Feat (Mobile updates):** Enabled Android in-app update downloads with ZIP/APK signature verification, native `FileProvider` APK installer channel (`app.cadenza/apk_installer`) with unknown-sources permission guidance, and iOS release notifications linking to GitHub Releases.
+* **Feat (LAN QR-code sync):** Added desktop QR pairing (`qr_flutter` + local `HttpServer` with 128-bit Bearer token, multi-NIC LAN IP selection, 5-minute expiry, and optional WebDAV credential sync) paired with mobile camera scanning (`mobile_scanner` + manual link fallback, VPN proxy bypass via `DIRECT`, handshake summary confirmation, SHA-256 bundle verification, atomic database replacement, and mutual ACK confirmation).
+
 ## [2.2.0+82] - 2026-12-14
 
 * **Feat (In-app updates):** Added GitHub Releases update check in Settings → About, Sidebar → About, and post-startup silent check (with "Skip this version"). Setup and MSI installers automatically download with live progress, verify file integrity, and launch the update; portable single-file `.exe` builds detect their distribution marker and guide users to GitHub Releases without auto-downloading.

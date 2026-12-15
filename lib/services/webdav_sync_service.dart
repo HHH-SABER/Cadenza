@@ -220,6 +220,7 @@ class WebDavSyncService {
     required Future<void> Function() reopenDatabases,
     WebDavTransport Function(WebDavConfig config)? transportFactory,
     this.dbFileNames = defaultDbFileNames,
+    this.isLocalDataEmpty,
   }) : _getDbDir = getDbDir,
        _closeDatabases = closeDatabases,
        _reopenDatabases = reopenDatabases,
@@ -228,7 +229,12 @@ class WebDavSyncService {
   static const remoteDir = '/Cadenza';
   static const metaFileName = 'sync_meta.json';
   static const metaPath = '$remoteDir/$metaFileName';
-  static const defaultDbFileNames = ['subs.db', 'settings.db', 'transactions.db'];
+  static const defaultDbFileNames = [
+    'subs.db',
+    'settings.db',
+    'transactions.db',
+    'brands.db',
+  ];
   static const _sqliteHeader = <int>[
     0x53, 0x51, 0x4C, 0x69, 0x74, 0x65, 0x20, 0x66,
     0x6F, 0x72, 0x6D, 0x61, 0x74, 0x20, 0x33, 0x00,
@@ -240,6 +246,7 @@ class WebDavSyncService {
   final Future<void> Function() _reopenDatabases;
   final WebDavTransport Function(WebDavConfig config) _transportFactory;
   final List<String> dbFileNames;
+  final Future<bool> Function()? isLocalDataEmpty;
 
   static bool isValidSqliteBytes(Uint8List bytes) {
     if (bytes.length < _sqliteHeader.length) return false;
@@ -247,6 +254,121 @@ class WebDavSyncService {
       if (bytes[i] != _sqliteHeader[i]) return false;
     }
     return true;
+  }
+
+  /// Takes a consistent on-disk snapshot of every database listed in
+  /// [dbFileNames]. The databases are closed first so SQLite flushes WAL
+  /// content into the main file, the bytes are read and validated, and the
+  /// databases are always reopened in a `finally` block. Reusable directly
+  /// by LAN QR-code sync.
+  static Future<Map<String, Uint8List>> snapshotLocalDatabases({
+    required String dbDir,
+    required List<String> dbFileNames,
+    required Future<void> Function() closeDatabases,
+    required Future<void> Function() reopenDatabases,
+  }) async {
+    final snapshots = <String, Uint8List>{};
+    try {
+      await closeDatabases();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      for (final name in dbFileNames) {
+        final file = File(p.join(dbDir, name));
+        if (!file.existsSync()) continue;
+        final bytes = await file.readAsBytes();
+        if (!isValidSqliteBytes(bytes)) continue;
+        snapshots[name] = bytes;
+      }
+    } finally {
+      await reopenDatabases();
+    }
+    return snapshots;
+  }
+
+  /// Atomically replaces the local database files with [files].
+  ///
+  /// Every entry is validated in memory first so corrupt bytes never touch
+  /// disk. The new content is staged as `<name>.synctmp` files and flushed,
+  /// the databases are closed, then the swap happens under closed handles:
+  /// existing targets and their `-wal`/`-shm`/`-journal` sidecars are renamed
+  /// to `<file>.syncbak` before the staged files take their place. Any
+  /// failure rolls everything back to the `.syncbak` copies; databases are
+  /// always reopened in a `finally` block. Reusable directly by LAN QR sync.
+  static Future<void> atomicReplaceLocalDatabases({
+    required String dbDir,
+    required Map<String, Uint8List> files,
+    required Future<void> Function() closeDatabases,
+    required Future<void> Function() reopenDatabases,
+  }) async {
+    // 1) Validate everything in memory before touching the filesystem.
+    for (final MapEntry(:key, :value) in files.entries) {
+      if (!isValidSqliteBytes(value)) {
+        throw FormatException(
+          'Database file $key is not a valid SQLite database.',
+        );
+      }
+    }
+
+    final dir = Directory(dbDir);
+    if (!dir.existsSync()) {
+      dir.createSync(recursive: true);
+    }
+
+    // 2) Stage every file as <name>.synctmp and flush it to disk.
+    for (final MapEntry(:key, :value) in files.entries) {
+      final staged = File(p.join(dbDir, '$key.synctmp'));
+      if (staged.existsSync()) staged.deleteSync();
+      await staged.writeAsBytes(value, flush: true);
+    }
+
+    // 3) Close databases so no handle keeps the old inodes alive.
+    await closeDatabases();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    final backups = <(File target, File backup)>[];
+    try {
+      // 4) Back up targets and sidecars, then swap the staged files in.
+      for (final name in files.keys) {
+        for (final suffix in const ['', '-wal', '-shm', '-journal']) {
+          final target = File(p.join(dbDir, '$name$suffix'));
+          final backup = File(p.join(dbDir, '$name$suffix.syncbak'));
+          if (backup.existsSync()) backup.deleteSync();
+          if (target.existsSync()) {
+            target.renameSync(backup.path);
+            backups.add((target, backup));
+          }
+        }
+        File(p.join(dbDir, '$name.synctmp')).renameSync(
+          p.join(dbDir, name),
+        );
+      }
+      // Swap fully succeeded: the backups are no longer needed.
+      for (final (_, backup) in backups) {
+        if (backup.existsSync()) backup.deleteSync();
+      }
+    } catch (_) {
+      // 5) Roll back: drop partial targets and staged files, restore every
+      // .syncbak (databases and sidecars alike) to its original name.
+      for (final name in files.keys) {
+        final target = File(p.join(dbDir, name));
+        if (target.existsSync()) target.deleteSync();
+        final staged = File(p.join(dbDir, '$name.synctmp'));
+        if (staged.existsSync()) staged.deleteSync();
+      }
+      for (final (target, backup) in backups.reversed) {
+        if (backup.existsSync()) {
+          if (target.existsSync()) target.deleteSync();
+          backup.renameSync(target.path);
+        }
+      }
+      rethrow;
+    } finally {
+      // 6) Clean up any leftover staged files and always reopen databases.
+      for (final name in files.keys) {
+        final staged = File(p.join(dbDir, '$name.synctmp'));
+        if (staged.existsSync()) staged.deleteSync();
+      }
+      await reopenDatabases();
+    }
   }
 
   Future<SyncOutcome> testConnection(WebDavConfig config) async {
@@ -287,16 +409,14 @@ class WebDavSyncService {
       }
 
       final dbDir = await _getDbDir();
-      final stagedUploads = <String, Uint8List>{};
-      for (final name in dbFileNames) {
-        final file = File(p.join(dbDir, name));
-        if (file.existsSync()) {
-          final bytes = await file.readAsBytes();
-          if (isValidSqliteBytes(bytes)) {
-            stagedUploads[name] = bytes;
-          }
-        }
-      }
+      // Snapshot while databases are closed briefly, then reopen before the
+      // network transfer so uploads do not keep local DBs locked.
+      final stagedUploads = await snapshotLocalDatabases(
+        dbDir: dbDir,
+        dbFileNames: dbFileNames,
+        closeDatabases: _closeDatabases,
+        reopenDatabases: _reopenDatabases,
+      );
 
       if (stagedUploads.isEmpty) {
         return const SyncFailure(message: 'No local database files to upload.');
@@ -342,14 +462,39 @@ class WebDavSyncService {
       final dbDir = await _getDbDir();
       if (!force && remoteMeta != null) {
         final localLatestMod = _latestLocalModTime(dbDir);
-        if (localLatestMod != null &&
-            localLatestMod.toUtc().millisecondsSinceEpoch >
-                remoteMeta.updatedAtMs + _conflictToleranceMs) {
-          return SyncConflict(
-            remoteUpdatedAt: remoteMeta.updatedAt,
-            localTimestamp: localLatestMod,
-            direction: SyncDirection.pull,
-          );
+        final localSyncMs = config.lastSyncAt?.toUtc().millisecondsSinceEpoch;
+        final remoteMs = remoteMeta.updatedAtMs + _conflictToleranceMs;
+        final localModMs = localLatestMod
+            ?.toUtc()
+            .millisecondsSinceEpoch;
+
+        if (localSyncMs == null &&
+            isLocalDataEmpty != null &&
+            await isLocalDataEmpty!()) {
+          // Fresh install with empty local databases: pulling is always safe,
+          // never report a conflict even if the local files look "newer".
+        } else if (localSyncMs == null) {
+          // No lastSyncAt and emptiness unknown: fall back to the plain
+          // local-mtime vs remote-updatedAt comparison.
+          if (localModMs != null && localModMs > remoteMs) {
+            return SyncConflict(
+              remoteUpdatedAt: remoteMeta.updatedAt,
+              localTimestamp: localLatestMod,
+              direction: SyncDirection.pull,
+            );
+          }
+        } else {
+          // With a known lastSyncAt, only flag a conflict when local changes
+          // postdate BOTH the last sync and the remote snapshot.
+          if (localModMs != null &&
+              localModMs > localSyncMs + _conflictToleranceMs &&
+              localModMs > remoteMs) {
+            return SyncConflict(
+              remoteUpdatedAt: remoteMeta.updatedAt,
+              localTimestamp: localLatestMod,
+              direction: SyncDirection.pull,
+            );
+          }
         }
       }
 
@@ -379,14 +524,12 @@ class WebDavSyncService {
         );
       }
 
-      await _closeDatabases();
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-
-      try {
-        await _replaceLocalFiles(dbDir, downloaded);
-      } finally {
-        await _reopenDatabases();
-      }
+      await atomicReplaceLocalDatabases(
+        dbDir: dbDir,
+        files: downloaded,
+        closeDatabases: _closeDatabases,
+        reopenDatabases: _reopenDatabases,
+      );
 
       return SyncSuccess(
         syncedAt: remoteMeta?.updatedAt ?? DateTime.now(),
@@ -411,55 +554,21 @@ class WebDavSyncService {
     return null;
   }
 
+  /// Latest modification time across each database file and its `-wal`
+  /// sidecar. In WAL mode the main `.db` mtime may lag behind actual writes,
+  /// so the `-wal` timestamp must be considered as well.
   DateTime? _latestLocalModTime(String dbDir) {
     DateTime? latest;
     for (final name in dbFileNames) {
-      final file = File(p.join(dbDir, name));
-      if (!file.existsSync()) continue;
-      final mod = file.lastModifiedSync();
-      if (latest == null || mod.isAfter(latest)) {
-        latest = mod;
+      for (final suffix in const ['', '-wal']) {
+        final file = File(p.join(dbDir, '$name$suffix'));
+        if (!file.existsSync()) continue;
+        final mod = file.lastModifiedSync();
+        if (latest == null || mod.isAfter(latest)) {
+          latest = mod;
+        }
       }
     }
     return latest;
-  }
-
-  Future<void> _replaceLocalFiles(
-    String dbDir,
-    Map<String, Uint8List> downloaded,
-  ) async {
-    final dir = Directory(dbDir);
-    if (!dir.existsSync()) {
-      dir.createSync(recursive: true);
-    }
-
-    final backups = <(File target, File backup)>[];
-    try {
-      for (final MapEntry(:key, :value) in downloaded.entries) {
-        for (final suffix in const ['-wal', '-shm', '-journal']) {
-          final sidecar = File(p.join(dbDir, '$key$suffix'));
-          if (sidecar.existsSync()) {
-            sidecar.deleteSync();
-          }
-        }
-        final target = File(p.join(dbDir, key));
-        final backup = File(p.join(dbDir, '$key.syncbak'));
-        if (backup.existsSync()) backup.deleteSync();
-        if (target.existsSync()) {
-          target.renameSync(backup.path);
-          backups.add((target, backup));
-        }
-        await target.writeAsBytes(value, flush: true);
-      }
-      for (final (_, backup) in backups) {
-        if (backup.existsSync()) backup.deleteSync();
-      }
-    } catch (_) {
-      for (final (target, backup) in backups) {
-        if (target.existsSync()) target.deleteSync();
-        if (backup.existsSync()) backup.renameSync(target.path);
-      }
-      rethrow;
-    }
   }
 }

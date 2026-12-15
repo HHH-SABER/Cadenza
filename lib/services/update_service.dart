@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show immutable, kIsWeb;
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
@@ -31,11 +32,13 @@ enum AppDistribution {
   windowsMsi,
   windowsSingleExe,
   android,
+  ios,
   other;
 
-  /// Only Windows packages with a plain installer can be downloaded and
-  /// launched automatically by the app itself.
-  bool get supportsAutoDownload => this == windowsSetup || this == windowsMsi;
+  /// Only Windows packages with a plain installer and the Android apk can be
+  /// downloaded and launched automatically by the app itself.
+  bool get supportsAutoDownload =>
+      this == windowsSetup || this == windowsMsi || this == android;
 }
 
 /// Pure distribution detection so tests can inject a fake file system.
@@ -43,6 +46,7 @@ AppDistribution detectAppDistribution({
   required bool isWeb,
   required bool isWindows,
   required bool isAndroid,
+  bool isIOS = false,
   required String resolvedExecutable,
   required bool Function(String path) fileExists,
 }) {
@@ -60,6 +64,7 @@ AppDistribution detectAppDistribution({
     return AppDistribution.windowsSetup;
   }
   if (isAndroid) return AppDistribution.android;
+  if (isIOS) return AppDistribution.ios;
   return AppDistribution.other;
 }
 
@@ -92,6 +97,10 @@ ReleaseAsset? pickAssetForDistribution(
       for (final asset in assets) {
         if (asset.name.toLowerCase().endsWith('.apk')) return asset;
       }
+      return null;
+    case AppDistribution.ios:
+      // iOS installs happen through the App Store / GitHub manually; never
+      // auto-download anything.
       return null;
     case AppDistribution.other:
       return null;
@@ -232,6 +241,12 @@ class UpdateException implements Exception {
   String toString() => message;
 }
 
+/// Thrown when installing an Android apk first requires the user to grant
+/// the "install unknown apps" permission.
+class UpdatePermissionRequiredException extends UpdateException {
+  const UpdatePermissionRequiredException(super.message);
+}
+
 ReleaseInfo _parseRelease(Map<String, dynamic> json) {
   final tagName = json['tag_name'];
   if (tagName is! String || tagName.isEmpty) {
@@ -280,6 +295,7 @@ AppDistribution _defaultDistributionDetector() {
     isWeb: false,
     isWindows: Platform.isWindows,
     isAndroid: Platform.isAndroid,
+    isIOS: Platform.isIOS,
     resolvedExecutable: Platform.resolvedExecutable,
     fileExists: (path) => File(path).existsSync(),
   );
@@ -303,17 +319,29 @@ class UpdateService {
     Future<void> Function(File, AppDistribution)? installerLauncher,
     void Function(int)? exitApp,
     Future<Directory> Function()? tempDirLoader,
+    Future<bool> Function()? androidCanInstallCheck,
+    Future<bool> Function()? androidOpenInstallSettings,
+    Future<void> Function(File)? androidApkInstaller,
   }) : _httpClientFactory = httpClientFactory,
        _distributionDetector = distributionDetector,
        _packageInfoLoader = packageInfoLoader,
        _installerLauncher = installerLauncher,
        _exitApp = exitApp,
-       _tempDirLoader = tempDirLoader;
+       _tempDirLoader = tempDirLoader,
+       _androidCanInstallCheck = androidCanInstallCheck,
+       _androidOpenInstallSettings = androidOpenInstallSettings,
+       _androidApkInstaller = androidApkInstaller;
 
   static const Duration _requestTimeout = Duration(seconds: 15);
 
   static const List<int> _exeMagic = <int>[0x4D, 0x5A];
   static const List<int> _msiMagic = <int>[0xD0, 0xCF, 0x11, 0xE0];
+  static const List<int> _apkMagic = <int>[0x50, 0x4B, 0x03, 0x04];
+
+  /// Native side implements this channel on Android (MainActivityImpl.kt).
+  static const MethodChannel _apkInstallerChannel = MethodChannel(
+    'app.cadenza/apk_installer',
+  );
 
   final HttpClient Function()? _httpClientFactory;
   final AppDistribution Function()? _distributionDetector;
@@ -321,6 +349,9 @@ class UpdateService {
   final Future<void> Function(File, AppDistribution)? _installerLauncher;
   final void Function(int)? _exitApp;
   final Future<Directory> Function()? _tempDirLoader;
+  final Future<bool> Function()? _androidCanInstallCheck;
+  final Future<bool> Function()? _androidOpenInstallSettings;
+  final Future<void> Function(File)? _androidApkInstaller;
 
   /// Fetches the latest stable release and compares it with the running
   /// version.
@@ -452,6 +483,9 @@ class UpdateService {
     if (nameLower.endsWith('.msi') && !_startsWith(header, _msiMagic)) {
       throw UpdateException('Downloaded ${asset.name} is not a valid msi');
     }
+    if (nameLower.endsWith('.apk') && !_startsWith(header, _apkMagic)) {
+      throw UpdateException('Downloaded ${asset.name} is not a valid apk');
+    }
     final finalFile = File(p.join(workDir.path, asset.name));
     if (finalFile.existsSync()) {
       finalFile.deleteSync();
@@ -460,13 +494,78 @@ class UpdateService {
     return finalFile;
   }
 
+  /// Whether Android currently allows installing apk files from this app,
+  /// i.e. the "install unknown apps" permission is already granted.
+  Future<bool> canInstallAndroidApk() async {
+    final check = _androidCanInstallCheck;
+    if (check != null) return check();
+    try {
+      return await _apkInstallerChannel.invokeMethod<bool>(
+            'canRequestPackageInstalls',
+          ) ??
+          false;
+    } on PlatformException catch (e) {
+      throw UpdateException(
+        e.message ?? 'Failed to check the apk install permission',
+      );
+    }
+  }
+
+  /// Opens the Android settings page where the user can grant the
+  /// "install unknown apps" permission for this app.
+  Future<bool> openAndroidInstallPermissionSettings() async {
+    final open = _androidOpenInstallSettings;
+    if (open != null) return open();
+    try {
+      return await _apkInstallerChannel.invokeMethod<bool>(
+            'openInstallPermissionSettings',
+          ) ??
+          false;
+    } on PlatformException catch (e) {
+      throw UpdateException(
+        e.message ?? 'Failed to open the install permission settings',
+      );
+    }
+  }
+
+  /// Hands [file] over to the native Android installer; the system install
+  /// UI takes over and this app keeps running.
+  Future<void> _defaultAndroidApkInstaller(File file) async {
+    try {
+      await _apkInstallerChannel.invokeMethod<bool>(
+        'installApk',
+        <String, String>{'path': file.path},
+      );
+    } on PlatformException catch (e) {
+      if (e.code == 'PERMISSION_REQUIRED') {
+        throw UpdatePermissionRequiredException(
+          e.message ?? 'Install permission required',
+        );
+      }
+      throw UpdateException(e.message ?? 'Failed to install the apk');
+    }
+  }
+
   /// Launches the downloaded installer detached, then exits the app so the
-  /// installer can replace it.
+  /// installer can replace it. On Android the system installer takes over
+  /// while this app stays alive, so the method returns without exiting.
   Future<void> launchInstallerAndExit(
     File installerFile,
     AppDistribution distribution,
   ) async {
     final launcher = _installerLauncher;
+    if (distribution == AppDistribution.android) {
+      if (launcher != null) {
+        await launcher(installerFile, distribution);
+      } else {
+        await (_androidApkInstaller ?? _defaultAndroidApkInstaller)(
+          installerFile,
+        );
+      }
+      // The system installer dialog is in charge now; the process must stay
+      // alive, so never exit here.
+      return;
+    }
     if (launcher != null) {
       await launcher(installerFile, distribution);
     } else {
@@ -490,8 +589,11 @@ class UpdateService {
             <String>['/i', installerFile.path, '/passive'],
             mode: ProcessStartMode.detached,
           );
-        case AppDistribution.windowsSingleExe:
         case AppDistribution.android:
+          // Already handled and returned early above.
+          break;
+        case AppDistribution.windowsSingleExe:
+        case AppDistribution.ios:
         case AppDistribution.other:
           throw UpdateException(
             'Automatic installation is not supported for $distribution',

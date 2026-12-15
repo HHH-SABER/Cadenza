@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cadenza/services/update_service.dart';
@@ -14,6 +15,12 @@ const _setupAsset = ReleaseAsset(
   name: 'Cadenza-2.2.0-82-x64-setup.exe',
   downloadUrl: 'https://example.com/Cadenza-2.2.0-82-x64-setup.exe',
   size: 48251,
+);
+
+const _apkAsset = ReleaseAsset(
+  name: 'Cadenza-2.2.0-82.apk',
+  downloadUrl: 'https://example.com/Cadenza-2.2.0-82.apk',
+  size: 3145728,
 );
 
 UpdateCheckResult _fakeResult({
@@ -37,11 +44,31 @@ UpdateCheckResult _fakeResult({
   );
 }
 
+class _MemoryAssetLoader extends AssetLoader {
+  const _MemoryAssetLoader(this.translations);
+
+  final Map<String, dynamic> translations;
+
+  @override
+  Future<Map<String, dynamic>?> load(String path, Locale locale) =>
+      Future<Map<String, dynamic>?>.value(translations);
+}
+
+final Map<String, dynamic> _zhTranslations =
+    jsonDecode(File('assets/translations/zh.json').readAsStringSync())
+        as Map<String, dynamic>;
+
 /// Never reaches the real installer launch or `exit(0)`.
 class _FakeUpdateService extends UpdateService {
   UpdateCheckResult? result;
   int downloadCalls = 0;
   int launchCalls = 0;
+  int openSettingsCalls = 0;
+
+  /// When true, [launchInstallerAndExit] throws
+  /// [UpdatePermissionRequiredException] to simulate a missing
+  /// "install unknown apps" permission.
+  bool launchThrowsPermissionException = false;
 
   @override
   Future<UpdateCheckResult> checkForUpdate() async {
@@ -67,10 +94,69 @@ class _FakeUpdateService extends UpdateService {
   Future<void> launchInstallerAndExit(
     File installerFile,
     AppDistribution distribution,
-  ) {
+  ) async {
     launchCalls++;
-    return Future<void>.value();
+    if (launchThrowsPermissionException) {
+      throw const UpdatePermissionRequiredException(
+        'Install unknown apps permission required',
+      );
+    }
   }
+
+  @override
+  Future<bool> openAndroidInstallPermissionSettings() async {
+    openSettingsCalls++;
+    return true;
+  }
+}
+
+/// Shared pump for the additional Android/iOS dialog tests below; mirrors the
+/// harness of the existing setup/single-exe/up-to-date test.
+Future<void> _pumpUpdateApp(WidgetTester tester, _FakeUpdateService fake) async {
+  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+
+  SharedPreferences.setMockInitialValues({});
+  await EasyLocalization.ensureInitialized();
+
+  await tester.pumpWidget(
+    EasyLocalization(
+      supportedLocales: const [Locale('en'), Locale('zh')],
+      path: 'assets/translations',
+      assetLoader: _MemoryAssetLoader(_zhTranslations),
+      fallbackLocale: const Locale('en'),
+      startLocale: const Locale('zh'),
+      child: ProviderScope(
+        overrides: [updateServiceProvider.overrideWithValue(fake)],
+        child: Builder(
+          builder: (appContext) => MaterialApp(
+            localizationsDelegates: appContext.localizationDelegates,
+            supportedLocales: appContext.supportedLocales,
+            locale: appContext.locale,
+            home: Scaffold(
+              body: Center(
+                child: Builder(
+                  builder: (dialogContext) => FilledButton(
+                    onPressed: () =>
+                        unawaited(showUpdateCheckDialog(dialogContext)),
+                    child: const Text('OPEN_UPDATE'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openUpdateDialog(WidgetTester tester) async {
+  await tester.tap(find.text('OPEN_UPDATE'));
+  await tester.pump();
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -89,6 +175,7 @@ void main() {
       EasyLocalization(
         supportedLocales: const [Locale('en'), Locale('zh')],
         path: 'assets/translations',
+        assetLoader: _MemoryAssetLoader(_zhTranslations),
         fallbackLocale: const Locale('en'),
         startLocale: const Locale('zh'),
         child: ProviderScope(
@@ -179,5 +266,99 @@ void main() {
     expect(find.text('当前已是最新版本'), findsNothing);
     expect(fake.downloadCalls, 1);
     expect(fake.launchCalls, 1);
+  });
+
+  testWidgets('android: downloads the apk, launches the installer and closes',
+      (tester) async {
+    final fake = _FakeUpdateService();
+    fake.result = _fakeResult(
+      distribution: AppDistribution.android,
+      hasUpdate: true,
+      matchedAsset: _apkAsset,
+    );
+    await _pumpUpdateApp(tester, fake);
+    await _openUpdateDialog(tester);
+
+    expect(find.text('自动下载并安装'), findsOneWidget);
+    await tester.tap(find.text('自动下载并安装'));
+    await tester.pump();
+    expect(fake.downloadCalls, 1);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.textContaining('正在下载更新'), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(fake.downloadCalls, 1);
+    expect(fake.launchCalls, 1);
+    expect(find.text('自动下载并安装'), findsNothing);
+    expect(find.textContaining('已拉起系统安装器'), findsOneWidget);
+  });
+
+  testWidgets(
+      'android: permission guide reuses the cached apk without re-download',
+      (tester) async {
+    final fake = _FakeUpdateService();
+    fake.launchThrowsPermissionException = true;
+    fake.result = _fakeResult(
+      distribution: AppDistribution.android,
+      hasUpdate: true,
+      matchedAsset: _apkAsset,
+    );
+    await _pumpUpdateApp(tester, fake);
+    await _openUpdateDialog(tester);
+
+    await tester.tap(find.text('自动下载并安装'));
+    await tester.pumpAndSettle();
+
+    expect(fake.downloadCalls, 1);
+    expect(fake.launchCalls, 1);
+    expect(find.textContaining('安装未知来源应用'), findsOneWidget);
+    expect(find.text('打开安装权限设置'), findsOneWidget);
+    expect(find.text('立即安装'), findsOneWidget);
+
+    await tester.tap(find.text('打开安装权限设置'));
+    await tester.pumpAndSettle();
+    expect(fake.openSettingsCalls, 1);
+    expect(fake.downloadCalls, 1);
+
+    fake.launchThrowsPermissionException = false;
+    await tester.tap(find.text('立即安装'));
+    await tester.pumpAndSettle();
+
+    expect(fake.launchCalls, 2);
+    expect(fake.downloadCalls, 1);
+    expect(find.text('立即安装'), findsNothing);
+  });
+
+  testWidgets('android without apk and ios both fall back to GitHub only',
+      (tester) async {
+    final fake = _FakeUpdateService();
+
+    // Android release without an apk attachment: notice + GitHub button only.
+    fake.result = _fakeResult(
+      distribution: AppDistribution.android,
+      hasUpdate: true,
+    );
+    await _pumpUpdateApp(tester, fake);
+    await _openUpdateDialog(tester);
+
+    expect(find.textContaining('本次发布未提供 APK 安装包'), findsOneWidget);
+    expect(find.text('前往 GitHub 下载最新版'), findsOneWidget);
+    expect(find.text('自动下载并安装'), findsNothing);
+    expect(fake.downloadCalls, 0);
+
+    await tester.tap(find.text('稍后再说'));
+    await tester.pumpAndSettle();
+
+    // iOS: dedicated notice + "Open GitHub" button, never auto-download.
+    fake.result = _fakeResult(
+      distribution: AppDistribution.ios,
+      hasUpdate: true,
+    );
+    await _openUpdateDialog(tester);
+
+    expect(find.textContaining('iOS 版本不通过应用内更新分发'), findsOneWidget);
+    expect(find.text('前往 GitHub'), findsOneWidget);
+    expect(find.text('自动下载并安装'), findsNothing);
+    expect(fake.downloadCalls, 0);
   });
 }

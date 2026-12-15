@@ -27,6 +27,8 @@ import '../widgets/cadenza_app_bar.dart';
 import '../widgets/color_scheme_picker.dart';
 import '../widgets/display_currency_sheet.dart';
 import '../widgets/exchange_rate_dialog.dart';
+import '../widgets/qr_sync_desktop_sheet.dart';
+import '../widgets/qr_sync_mobile_sheet.dart';
 import '../widgets/rate_lookup_sheet.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/webdav_sync_sheet.dart';
@@ -176,7 +178,23 @@ class SettingsScreen extends HookConsumerWidget {
           const SizedBox(height: 24),
           _SettingsSection(
             title: 'webdav.section_title'.tr(),
-            children: const [_WebDavSyncTile()],
+            children: [
+              const _WebDavSyncTile(),
+              _SettingsTile(
+                title: 'qr_sync.entry_title'.tr(),
+                subtitle: 'qr_sync.entry_subtitle'.tr(),
+                onTap: () {
+                  if (!kIsWeb &&
+                      (Platform.isWindows ||
+                          Platform.isMacOS ||
+                          Platform.isLinux)) {
+                    unawaited(showDesktopQrSyncSheet(context));
+                  } else {
+                    unawaited(showMobileQrSyncSheet(context));
+                  }
+                },
+              ),
+            ],
           ),
           const SizedBox(height: 24),
           // About Section

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -25,7 +26,13 @@ Future<void> showUpdateCheckDialog(
       ),
     );
 
-enum _DialogPhase { checking, upToDate, updateAvailable, error }
+enum _DialogPhase {
+  checking,
+  upToDate,
+  updateAvailable,
+  androidPermissionNeeded,
+  error,
+}
 
 class _UpdateCheckDialog extends ConsumerStatefulWidget {
   const _UpdateCheckDialog({this.initialResult, this.allowSkipVersion = false});
@@ -44,6 +51,11 @@ class _UpdateCheckDialogState extends ConsumerState<_UpdateCheckDialog> {
   bool _downloading = false;
   int _received = 0;
   int _total = 0;
+
+  /// Fully downloaded apk kept for the Android install-permission guide;
+  /// never deleted while the dialog is open.
+  File? _pendingApkFile;
+  bool _installingPendingApk = false;
 
   UpdateService get _service => ref.read(updateServiceProvider);
 
@@ -102,7 +114,25 @@ class _UpdateCheckDialogState extends ConsumerState<_UpdateCheckDialog> {
       );
       if (!mounted) return;
       setState(() => _downloading = false);
-      await _service.launchInstallerAndExit(installer, result.distribution);
+      try {
+        await _service.launchInstallerAndExit(installer, result.distribution);
+      } on UpdatePermissionRequiredException {
+        if (!mounted) return;
+        setState(() {
+          _pendingApkFile = installer;
+          _phase = _DialogPhase.androidPermissionNeeded;
+        });
+        return;
+      }
+      if (!mounted) return;
+      if (result.distribution == AppDistribution.android) {
+        // The system installer is taking over and the app stays alive, so
+        // close the dialog safely instead of waiting for an exit.
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('update.android_installer_confirm'.tr())),
+        );
+        Navigator.of(context).pop();
+      }
     } on UpdateCancelledException {
       if (!mounted) return;
       setState(() => _downloading = false);
@@ -110,6 +140,33 @@ class _UpdateCheckDialogState extends ConsumerState<_UpdateCheckDialog> {
       if (!mounted) return;
       setState(() {
         _downloading = false;
+        _errorDetail = error is UpdateException ? error.message : null;
+        _phase = _DialogPhase.error;
+      });
+    }
+  }
+
+  Future<void> _openInstallPermissionSettings() async {
+    await _service.openAndroidInstallPermissionSettings();
+  }
+
+  Future<void> _installPendingApk() async {
+    final file = _pendingApkFile;
+    final result = _result;
+    if (file == null || result == null || _installingPendingApk) return;
+    setState(() => _installingPendingApk = true);
+    try {
+      await _service.launchInstallerAndExit(file, result.distribution);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } on UpdatePermissionRequiredException {
+      // The user still has not granted the permission; stay in the guide.
+      if (!mounted) return;
+      setState(() => _installingPendingApk = false);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _installingPendingApk = false;
         _errorDetail = error is UpdateException ? error.message : null;
         _phase = _DialogPhase.error;
       });
@@ -177,6 +234,8 @@ class _UpdateCheckDialogState extends ConsumerState<_UpdateCheckDialog> {
         return Text('update.up_to_date'.tr());
       case _DialogPhase.updateAvailable:
         return Text(_result?.latestRelease.title ?? '');
+      case _DialogPhase.androidPermissionNeeded:
+        return Text(_result?.latestRelease.title ?? '');
       case _DialogPhase.error:
         return Text('update.check_failed'.tr());
     }
@@ -211,6 +270,8 @@ class _UpdateCheckDialogState extends ConsumerState<_UpdateCheckDialog> {
       case _DialogPhase.updateAvailable:
         if (result == null) return null;
         return _buildUpdateContent(result);
+      case _DialogPhase.androidPermissionNeeded:
+        return Text('update.android_install_permission_notice'.tr());
       case _DialogPhase.error:
         final detail = _errorDetail;
         if (detail == null || detail.isEmpty) return null;
@@ -241,24 +302,16 @@ class _UpdateCheckDialogState extends ConsumerState<_UpdateCheckDialog> {
         ],
         if (result.distribution == AppDistribution.windowsSingleExe) ...[
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.info_outline,
-                  size: 20,
-                  color: Theme.of(context).colorScheme.onSecondaryContainer,
-                ),
-                const SizedBox(width: 8),
-                Expanded(child: Text('update.single_exe_notice'.tr())),
-              ],
-            ),
-          ),
+          _buildNotice('update.single_exe_notice'.tr()),
+        ],
+        if (result.distribution == AppDistribution.android &&
+            !result.canAutoDownload) ...[
+          const SizedBox(height: 12),
+          _buildNotice('update.android_no_apk_notice'.tr()),
+        ],
+        if (result.distribution == AppDistribution.ios) ...[
+          const SizedBox(height: 12),
+          _buildNotice('update.ios_notice'.tr()),
         ],
         if (_downloading) ...[
           const SizedBox(height: 16),
@@ -335,13 +388,52 @@ class _UpdateCheckDialogState extends ConsumerState<_UpdateCheckDialog> {
               onPressed: _downloadAndInstall,
               child: Text('update.download_and_install'.tr()),
             ),
-          ] else
+          ] else if (result.distribution == AppDistribution.ios)
+            FilledButton(
+              onPressed: _openGitHub,
+              child: Text('update.open_github'.tr()),
+            )
+          else
             FilledButton(
               onPressed: _openGitHub,
               child: Text('update.download_on_github'.tr()),
             ),
         ];
+      case _DialogPhase.androidPermissionNeeded:
+        return <Widget>[
+          OutlinedButton(
+            onPressed: _installingPendingApk
+                ? null
+                : _openInstallPermissionSettings,
+            child: Text('update.open_install_permission'.tr()),
+          ),
+          FilledButton(
+            onPressed: _installingPendingApk ? null : _installPendingApk,
+            child: Text('update.install_now'.tr()),
+          ),
+        ];
     }
+  }
+
+  Widget _buildNotice(String message) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.info_outline,
+            size: 20,
+            color: Theme.of(context).colorScheme.onSecondaryContainer,
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(message)),
+        ],
+      ),
+    );
   }
 }
 

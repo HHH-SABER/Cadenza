@@ -357,4 +357,176 @@ void main() {
           isFalse);
     });
   });
+
+  group('Android / iOS distribution detection', () {
+    test('detectAppDistribution reports ios when isIOS is true', () {
+      final distribution = detectAppDistribution(
+        isWeb: false,
+        isWindows: false,
+        isAndroid: false,
+        isIOS: true,
+        resolvedExecutable: '/Applications/Cadenza.app/cadenza',
+        fileExists: (_) => false,
+      );
+      expect(distribution, AppDistribution.ios);
+    });
+
+    test('android supports auto download while ios does not', () {
+      expect(AppDistribution.android.supportsAutoDownload, isTrue);
+      expect(AppDistribution.ios.supportsAutoDownload, isFalse);
+    });
+
+    test('android matches the apk asset while ios matches nothing', () {
+      const apkAsset = ReleaseAsset(
+        name: 'Cadenza-2.2.0-82.apk',
+        downloadUrl: 'https://example.com/Cadenza-2.2.0-82.apk',
+        size: 3145728,
+      );
+
+      final androidMatch = pickAssetForDistribution(
+        <ReleaseAsset>[apkAsset],
+        AppDistribution.android,
+      );
+      expect(androidMatch?.name, 'Cadenza-2.2.0-82.apk');
+      final androidResult = _checkResult(
+        distribution: AppDistribution.android,
+        matchedAsset: androidMatch,
+      );
+      expect(androidResult.canAutoDownload, isTrue);
+
+      final iosMatch = pickAssetForDistribution(
+        <ReleaseAsset>[apkAsset],
+        AppDistribution.ios,
+      );
+      expect(iosMatch, isNull);
+      final iosResult = _checkResult(
+        distribution: AppDistribution.ios,
+        matchedAsset: iosMatch,
+      );
+      expect(iosResult.canAutoDownload, isFalse);
+    });
+  });
+
+  group('apk download over a local HttpServer', () {
+    test('valid PK zip magic downloads successfully', () async {
+      final payload = <int>[0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00];
+      final server = await _bindServer(payload);
+      addTearDown(() => server.close(force: true));
+
+      final tempDir = Directory.systemTemp.createTempSync('cadenza_update_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      final service = UpdateService(
+        httpClientFactory: () => _RewritingHttpClient(
+          HttpClient(),
+          Uri.parse('http://127.0.0.1:${server.port}/download'),
+        ),
+        tempDirLoader: () async => tempDir,
+      );
+      const asset = ReleaseAsset(
+        name: 'Cadenza-2.2.0-82.apk',
+        downloadUrl: 'https://example.com/Cadenza-2.2.0-82.apk',
+        size: 8,
+      );
+
+      final file = await service.downloadUpdate(asset);
+      expect(p.basename(file.path), asset.name);
+      expect(await file.readAsBytes(), payload);
+      expect(
+        File(p.join(file.parent.path, '${asset.name}.part')).existsSync(),
+        isFalse,
+      );
+    });
+
+    test('bad apk header throws UpdateException and leaves no file', () async {
+      final payload = List<int>.filled(64, 0x00);
+      final server = await _bindServer(payload);
+      addTearDown(() => server.close(force: true));
+
+      final tempDir = Directory.systemTemp.createTempSync('cadenza_update_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      final service = UpdateService(
+        httpClientFactory: () => _RewritingHttpClient(
+          HttpClient(),
+          Uri.parse('http://127.0.0.1:${server.port}/download'),
+        ),
+        tempDirLoader: () async => tempDir,
+      );
+      const asset = ReleaseAsset(
+        name: 'Cadenza-2.2.0-82.apk',
+        downloadUrl: 'https://example.com/Cadenza-2.2.0-82.apk',
+        size: 64,
+      );
+
+      await expectLater(
+        service.downloadUpdate(asset),
+        throwsA(isA<UpdateException>()),
+      );
+
+      final workDir = Directory(p.join(tempDir.path, 'cadenza_updates'));
+      expect(File(p.join(workDir.path, asset.name)).existsSync(), isFalse);
+      expect(
+        File(p.join(workDir.path, '${asset.name}.part')).existsSync(),
+        isFalse,
+      );
+    });
+  });
+
+  group('launchInstallerAndExit on Android', () {
+    test('uses the injected apk installer and never exits the app', () async {
+      final exitCalls = <int>[];
+      final installed = <File>[];
+      final service = UpdateService(
+        androidApkInstaller: (file) async {
+          installed.add(file);
+        },
+        exitApp: exitCalls.add,
+      );
+      final apkFile = File(
+        p.join(Directory.systemTemp.path, 'cadenza_test_update.apk'),
+      );
+
+      await service.launchInstallerAndExit(apkFile, AppDistribution.android);
+
+      expect(installed, <File>[apkFile]);
+      expect(exitCalls, isEmpty);
+    });
+
+    test('propagates UpdatePermissionRequiredException without exiting',
+        () async {
+      final exitCalls = <int>[];
+      final service = UpdateService(
+        androidApkInstaller: (file) {
+          throw const UpdatePermissionRequiredException('permission required');
+        },
+        exitApp: exitCalls.add,
+      );
+      final apkFile = File(
+        p.join(Directory.systemTemp.path, 'cadenza_test_update.apk'),
+      );
+
+      await expectLater(
+        service.launchInstallerAndExit(apkFile, AppDistribution.android),
+        throwsA(isA<UpdatePermissionRequiredException>()),
+      );
+      expect(exitCalls, isEmpty);
+    });
+
+    test('ios distribution is rejected with UpdateException', () async {
+      final exitCalls = <int>[];
+      final service = UpdateService(
+        exitApp: exitCalls.add,
+      );
+      final apkFile = File(
+        p.join(Directory.systemTemp.path, 'cadenza_test_update.apk'),
+      );
+
+      await expectLater(
+        service.launchInstallerAndExit(apkFile, AppDistribution.ios),
+        throwsA(isA<UpdateException>()),
+      );
+      expect(exitCalls, isEmpty);
+    });
+  });
 }

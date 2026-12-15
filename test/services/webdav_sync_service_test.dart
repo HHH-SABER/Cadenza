@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cadenza/services/webdav_sync_service.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -10,6 +11,10 @@ class _FakeWebDavTransport implements WebDavTransport {
   final Map<String, Uint8List> files = {};
   final Set<String> dirs = {};
   bool shouldFailPing = false;
+
+  /// Optional observer invoked right before each remote write, used to
+  /// assert on the ordering between local lifecycle hooks and network IO.
+  void Function(String remotePath)? onWrite;
 
   @override
   Future<void> testConnection() async {
@@ -37,6 +42,7 @@ class _FakeWebDavTransport implements WebDavTransport {
 
   @override
   Future<void> writeBytes(String remotePath, Uint8List bytes) async {
+    onWrite?.call(remotePath);
     files[remotePath] = bytes;
   }
 }
@@ -188,5 +194,148 @@ void main() {
     expect(outcome, isA<SyncFailure>());
     expect(lifecycleEvents, isEmpty);
     expect(subsFile.readAsBytesSync(), _fakeSqliteBytes('untouched-local'));
+  });
+
+  test('pull closes databases before the swap and reopens after all writes', () async {
+    File(p.join(tempDir.path, 'subs.db')).writeAsBytesSync(
+      _fakeSqliteBytes('local-old'),
+    );
+    // Remote must be newer than the local file mtime, otherwise the conflict
+    // check (no lastSyncAt, no emptiness hook on this service) would fire.
+    final remoteMs =
+        DateTime.now().toUtc().millisecondsSinceEpoch + 60000;
+    transport.files['/Cadenza/subs.db'] = _fakeSqliteBytes('remote-new');
+    transport.files['/Cadenza/sync_meta.json'] = Uint8List.fromList(
+      utf8.encode(
+        jsonEncode({
+          'schemaVersion': 1,
+          'updatedAtMs': remoteMs,
+          'files': ['subs.db'],
+        }),
+      ),
+    );
+
+    final observed = <String>[];
+    final ordering = WebDavSyncService(
+      getDbDir: () async => tempDir.path,
+      closeDatabases: () async {
+        final target = File(p.join(tempDir.path, 'subs.db'));
+        final staged = File(p.join(tempDir.path, 'subs.db.synctmp'));
+        // While databases are closed the staged bytes are already flushed to
+        // disk, but the real target file must still hold the old content.
+        observed.add(
+          'close:targetOld='
+          '${listEquals(target.readAsBytesSync(), _fakeSqliteBytes('local-old'))}',
+        );
+        observed.add(
+          'close:stagedReady='
+          '${listEquals(staged.readAsBytesSync(), _fakeSqliteBytes('remote-new'))}',
+        );
+      },
+      reopenDatabases: () async {
+        final target = File(p.join(tempDir.path, 'subs.db'));
+        // Reopen must happen strictly after the swap fully completed.
+        observed.add(
+          'reopen:targetNew='
+          '${listEquals(target.readAsBytesSync(), _fakeSqliteBytes('remote-new'))}',
+        );
+      },
+      transportFactory: (_) => transport,
+      dbFileNames: const ['subs.db', 'settings.db'],
+    );
+
+    final outcome = await ordering.pull(validConfig);
+    expect(outcome, isA<SyncSuccess>());
+    expect(observed, [
+      'close:targetOld=true',
+      'close:stagedReady=true',
+      'reopen:targetNew=true',
+    ]);
+  });
+
+  test('upload snapshots around close/reopen before any network write', () async {
+    File(p.join(tempDir.path, 'subs.db')).writeAsBytesSync(
+      _fakeSqliteBytes('subs-v1'),
+    );
+    transport.onWrite = (remotePath) => lifecycleEvents.add('write:$remotePath');
+
+    final outcome = await service.upload(validConfig);
+    expect(outcome, isA<SyncSuccess>());
+    expect(lifecycleEvents, [
+      'close',
+      'reopen',
+      'write:/Cadenza/subs.db',
+      'write:/Cadenza/sync_meta.json',
+    ]);
+  });
+
+  test('pull succeeds on a fresh empty install even when local mtime is newer', () async {
+    final subsFile = File(p.join(tempDir.path, 'subs.db'))
+      ..writeAsBytesSync(_fakeSqliteBytes('local-empty-newer'));
+    final olderRemoteMs = DateTime.now()
+        .subtract(const Duration(hours: 3))
+        .toUtc()
+        .millisecondsSinceEpoch;
+    transport.files['/Cadenza/subs.db'] = _fakeSqliteBytes('remote-older');
+    transport.files['/Cadenza/sync_meta.json'] = Uint8List.fromList(
+      utf8.encode(
+        jsonEncode({
+          'schemaVersion': 1,
+          'updatedAtMs': olderRemoteMs,
+          'files': ['subs.db'],
+        }),
+      ),
+    );
+
+    final emptyInstall = WebDavSyncService(
+      getDbDir: () async => tempDir.path,
+      closeDatabases: () async => lifecycleEvents.add('close'),
+      reopenDatabases: () async => lifecycleEvents.add('reopen'),
+      transportFactory: (_) => transport,
+      dbFileNames: const ['subs.db', 'settings.db'],
+      isLocalDataEmpty: () async => true,
+    );
+
+    final outcome = await emptyInstall.pull(validConfig);
+    expect(outcome, isA<SyncSuccess>());
+    expect(subsFile.readAsBytesSync(), _fakeSqliteBytes('remote-older'));
+    expect(lifecycleEvents, ['close', 'reopen']);
+  });
+
+  test('atomicReplaceLocalDatabases restores original db and wal sidecar on failure', () async {
+    final subsFile = File(p.join(tempDir.path, 'subs.db'))
+      ..writeAsBytesSync(_fakeSqliteBytes('subs-old'));
+    final walFile = File(p.join(tempDir.path, 'subs.db-wal'))
+      ..writeAsStringSync('wal-old');
+
+    await expectLater(
+      WebDavSyncService.atomicReplaceLocalDatabases(
+        dbDir: tempDir.path,
+        files: {
+          'subs.db': _fakeSqliteBytes('subs-new'),
+          'settings.db': _fakeSqliteBytes('settings-new'),
+        },
+        closeDatabases: () async {
+          // Sabotage the staged settings file so the swap fails midway, after
+          // subs.db was already replaced and its backups recorded.
+          File(p.join(tempDir.path, 'settings.db.synctmp')).deleteSync();
+        },
+        reopenDatabases: () async => lifecycleEvents.add('reopen'),
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
+
+    // Original database and -wal sidecar must be fully restored.
+    expect(subsFile.readAsBytesSync(), _fakeSqliteBytes('subs-old'));
+    expect(walFile.readAsStringSync(), 'wal-old');
+    expect(lifecycleEvents, ['reopen']);
+    final leftovers = tempDir
+        .listSync()
+        .whereType<File>()
+        .where(
+          (f) =>
+              f.path.endsWith('.syncbak') || f.path.endsWith('.synctmp'),
+        );
+    expect(leftovers, isEmpty);
   });
 }
