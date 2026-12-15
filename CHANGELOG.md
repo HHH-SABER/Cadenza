@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.1+84] - 2026-12-15
+
+* **Fix (Sync live reload):** Fixed a critical `riverpod` `@JsonPersist()` rebuild bug where `SubsController`, `SettingsController`, and `Brands` skipped reading newly restored SQLite databases after `ref.invalidate(...)` (`ref.isFirstBuild == false`) and overwrote the restored `subs.db` / `settings.db` / `brands.db` files on disk with stale pre-sync empty state. Synced data now reloads immediately in place across both WebDAV pull and LAN QR sync without requiring an app restart.
+
 ## [2.3.0+83] - 2026-12-15
 
 * **Fix (Mobile WebDAV sync):** Fixed the Android close-then-invalidate race where listening UI reopened unlinked empty SQLite inodes before disk replacement; added consistent upload snapshots around database close/reopen, included `brands.db` in backups, backed up WAL/SHM sidecars atomically, and skipped false timestamp conflict alerts when pulling on a fresh empty install.

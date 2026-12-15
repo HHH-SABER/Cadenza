@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +18,11 @@ import 'subs_controller.dart';
 
 part 'settings_controller.g.dart';
 
+const _settingsStorageOptions = StorageOptions(
+  cacheTime: StorageCacheTime.unsafe_forever,
+  destroyKey: 'v1',
+);
+
 @Riverpod(keepAlive: true)
 Future<Storage<String, String>> settingsStorage(Ref ref) async {
   final storage = await JsonSqFliteStorage.open(
@@ -31,15 +37,24 @@ Future<Storage<String, String>> settingsStorage(Ref ref) async {
 class SettingsController extends _$SettingsController {
   @override
   FutureOr<SettingsViewModel> build() async {
-    await persist(
-      ref.watch(settingsStorageProvider.future),
-      options: const StorageOptions(
-        cacheTime: StorageCacheTime.unsafe_forever,
-        destroyKey: 'v1',
-      ),
-    ).future;
+    final storage = await ref.watch(settingsStorageProvider.future);
+    SettingsViewModel? decodedFromDisk;
+    final stored = await storage.read(key);
+    if (stored != null &&
+        stored.destroyKey == _settingsStorageOptions.destroyKey) {
+      try {
+        decodedFromDisk = SettingsViewModel.fromJson(
+          jsonDecode(stored.data) as Map<String, dynamic>,
+        );
+      } catch (_) {
+        // Ignore corrupt persisted settings and fall back to defaults.
+      }
+    }
+
+    await persist(storage, options: _settingsStorageOptions).future;
     final settings =
-        state.value ??
+        decodedFromDisk ??
+        (ref.isFirstBuild ? state.value : null) ??
         const SettingsViewModel(
           theme: ThemeMode.system,
           currency: Currency.try_,

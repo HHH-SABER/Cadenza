@@ -113,10 +113,11 @@ class SubsController extends _$SubsController {
     // If stored data can't be decoded, persist() would silently fall back to
     // an empty list and then overwrite the database with it. Keep a copy and
     // fail loudly instead, so user data is never lost.
+    List<SubSlice>? decodedFromDisk;
     final stored = await storage.read(key);
     if (stored != null && stored.destroyKey == _subsStorageOptions.destroyKey) {
       try {
-        _decodeSubs(stored.data);
+        decodedFromDisk = _decodeSubs(stored.data);
       } catch (_) {
         await storage.write(subsBackupKey, stored.data, _subsStorageOptions);
         rethrow;
@@ -124,7 +125,9 @@ class SubsController extends _$SubsController {
     }
 
     await persist(storage, options: _subsStorageOptions).future;
-    final subs = _normalized(state.value ?? []);
+    final subs = _normalized(
+      decodedFromDisk ?? (ref.isFirstBuild ? state.value ?? [] : []),
+    );
     unawaited(_afterChange(subs));
     // "Paid" taps on reminders; the one that launched the app may arrive
     // before the list is set, so wait for it.

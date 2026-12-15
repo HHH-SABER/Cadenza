@@ -11,6 +11,11 @@ import '../models/brand.dart';
 
 part 'brands_provider.g.dart';
 
+const _brandsStorageOptions = StorageOptions(
+  cacheTime: StorageCacheTime.unsafe_forever,
+  destroyKey: 'v3',
+);
+
 @Riverpod(keepAlive: true)
 Future<JsonSqFliteStorage> brandsStorage(Ref ref) async {
   final storage = await JsonSqFliteStorage.open(
@@ -40,19 +45,28 @@ List<Brand> mergeBrands(List<Brand> cached, List<Brand> bundled) {
 class Brands extends _$Brands {
   @override
   FutureOr<List<Brand>> build() async {
-    await persist(
-      ref.watch(brandsStorageProvider.future),
-      options: const StorageOptions(
-        cacheTime: StorageCacheTime.unsafe_forever,
-        destroyKey: 'v3',
-      ),
-    ).future;
+    final storage = await ref.watch(brandsStorageProvider.future);
+    List<Brand>? cachedFromDisk;
+    final stored = await storage.read(key);
+    if (stored != null &&
+        stored.destroyKey == _brandsStorageOptions.destroyKey) {
+      try {
+        final raw = jsonDecode(stored.data) as List<dynamic>;
+        cachedFromDisk = raw
+            .map((e) => Brand.fromJson(e as Map<String, dynamic>))
+            .toList();
+      } catch (_) {
+        // Ignore corrupt cached brands and fall back to bundled list.
+      }
+    }
+
+    await persist(storage, options: _brandsStorageOptions).future;
     final jsonString = await rootBundle.loadString('assets/brands.json');
     final jsonData = jsonDecode(jsonString) as List<dynamic>;
     final bundled = jsonData
         .map((e) => Brand.fromJson(e as Map<String, dynamic>))
         .toList();
-    final cached = state.value;
+    final cached = cachedFromDisk ?? (ref.isFirstBuild ? state.value : null);
     if (cached != null && cached.isNotEmpty) {
       return mergeBrands(cached, bundled);
     }
