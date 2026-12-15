@@ -321,12 +321,7 @@ class _UpdateCheckDialogState extends ConsumerState<_UpdateCheckDialog> {
         ],
         if (latest.notes.isNotEmpty) ...[
           const SizedBox(height: 12),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 240),
-            child: SingleChildScrollView(
-              child: SelectableText(latest.notes),
-            ),
-          ),
+          _buildReleaseNotes(latest.notes),
         ],
       ],
     );
@@ -415,6 +410,38 @@ class _UpdateCheckDialogState extends ConsumerState<_UpdateCheckDialog> {
     }
   }
 
+  Widget _buildReleaseNotes(String notes) {
+    final theme = Theme.of(context);
+    final selected = selectReleaseNotesForLocale(
+      notes,
+      preferChinese: context.locale.languageCode == 'zh',
+    );
+    final spans = buildReleaseNotesSpans(
+      selected,
+      theme.textTheme.bodySmall?.copyWith(height: 1.5) ?? const TextStyle(),
+      codeBackgroundColor: theme.colorScheme.surfaceContainerHighest
+          .withValues(alpha: 0.45),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      padding: const EdgeInsets.all(12),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 240),
+        child: SingleChildScrollView(
+          child: SelectableText.rich(
+            TextSpan(
+              style: theme.textTheme.bodySmall?.copyWith(height: 1.5),
+              children: spans,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildNotice(String message) {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -435,6 +462,131 @@ class _UpdateCheckDialogState extends ConsumerState<_UpdateCheckDialog> {
       ),
     );
   }
+}
+
+/// Extracts the release-notes section matching [preferChinese] from a
+/// bilingual changelog body.
+///
+/// Recognizes bilingual section headings such as `### 中文` / `## 中文` and
+/// `### English` / `## English` (case-insensitive, tolerant of surrounding
+/// whitespace). When both a Chinese and an English section exist, only the
+/// requested section body is returned; otherwise the raw notes are returned
+/// trimmed and unchanged.
+String selectReleaseNotesForLocale(String raw, {required bool preferChinese}) {
+  final chineseHeading = RegExp(r'^\s*#{1,6}\s*中文\s*$');
+  final englishHeading = RegExp(
+    r'^\s*#{1,6}\s*english\s*$',
+    caseSensitive: false,
+  );
+  final lines = raw.split(RegExp('\r?\n'));
+  int? chineseStart;
+  int? englishStart;
+  for (var i = 0; i < lines.length; i++) {
+    if (chineseHeading.hasMatch(lines[i])) {
+      chineseStart ??= i;
+    } else if (englishHeading.hasMatch(lines[i])) {
+      englishStart ??= i;
+    }
+  }
+  if (chineseStart == null || englishStart == null) {
+    return raw.trim();
+  }
+  final start = (preferChinese ? chineseStart : englishStart) + 1;
+  final other = preferChinese ? englishStart : chineseStart;
+  final end = other > start ? other : lines.length;
+  return lines.sublist(start, end).join('\n').trim();
+}
+
+/// Renders release notes as rich-text spans with light Markdown cleanup:
+/// heading prefixes (`#`) become bold text, list markers (`-` / `*`) become
+/// `• `, Markdown links are reduced to their labels, inline `**bold**` and
+/// `` `code` `` markers are parsed into styled spans, and runs of blank
+/// lines collapse into a single blank line.
+List<InlineSpan> buildReleaseNotesSpans(
+  String notes,
+  TextStyle baseStyle, {
+  Color? codeBackgroundColor,
+}) {
+  final headingPattern = RegExp(r'^#{1,6}\s+');
+  final listPattern = RegExp(r'^\s*[-*]\s+');
+  final linkPattern = RegExp(r'\[([^\]]+)\]\(([^)]+)\)');
+  final inlinePattern = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`');
+
+  final spans = <InlineSpan>[];
+  var wroteLine = false;
+  var pendingBlank = false;
+
+  for (final rawLine in notes.split(RegExp('\r?\n'))) {
+    if (rawLine.trim().isEmpty) {
+      // Collapse runs of blank lines into a single blank line.
+      if (wroteLine && !pendingBlank) {
+        spans.add(const TextSpan(text: '\n'));
+        pendingBlank = true;
+      }
+      continue;
+    }
+    var line = rawLine;
+    var isHeading = false;
+    final heading = headingPattern.firstMatch(line);
+    if (heading != null) {
+      line = line.substring(heading.end);
+      isHeading = true;
+    }
+    final bullet = listPattern.firstMatch(line);
+    if (bullet != null) {
+      line = '• ${line.substring(bullet.end)}';
+    }
+    line = line.replaceAllMapped(linkPattern, (match) => match.group(1)!);
+
+    final lineSpans = <InlineSpan>[];
+    var cursor = 0;
+    for (final match in inlinePattern.allMatches(line)) {
+      if (match.start > cursor) {
+        lineSpans.add(TextSpan(text: line.substring(cursor, match.start)));
+      }
+      final boldText = match.group(1);
+      final codeText = match.group(2);
+      if (boldText != null) {
+        lineSpans.add(
+          TextSpan(
+            text: boldText,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        );
+      } else if (codeText != null) {
+        lineSpans.add(
+          TextSpan(
+            text: codeText,
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              background: codeBackgroundColor == null
+                  ? null
+                  : (Paint()..color = codeBackgroundColor),
+            ),
+          ),
+        );
+      }
+      cursor = match.end;
+    }
+    if (cursor < line.length) {
+      lineSpans.add(TextSpan(text: line.substring(cursor)));
+    }
+
+    if (wroteLine) {
+      spans.add(const TextSpan(text: '\n'));
+    }
+    final lineStyle = isHeading
+        ? baseStyle.copyWith(fontWeight: FontWeight.w600)
+        : baseStyle;
+    if (lineSpans.isEmpty) {
+      spans.add(TextSpan(text: line, style: lineStyle));
+    } else {
+      spans.add(TextSpan(style: lineStyle, children: lineSpans));
+    }
+    wroteLine = true;
+    pendingBlank = false;
+  }
+  return spans;
 }
 
 /// Formats a byte count as `B` / `KB` / `MB`.

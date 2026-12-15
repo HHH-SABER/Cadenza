@@ -27,16 +27,17 @@ UpdateCheckResult _fakeResult({
   required AppDistribution distribution,
   required bool hasUpdate,
   ReleaseAsset? matchedAsset,
+  String notes = '新增演示更新说明内容',
 }) {
   return UpdateCheckResult(
     currentVersion: const AppVersion(major: 2, minor: 1, patch: 2, build: 81),
-    latestRelease: const ReleaseInfo(
+    latestRelease: ReleaseInfo(
       tagName: 'v2.2.0+82',
-      version: AppVersion(major: 2, minor: 2, patch: 0, build: 82),
+      version: const AppVersion(major: 2, minor: 2, patch: 0, build: 82),
       title: 'Cadenza 2.2.0',
-      notes: '新增演示更新说明内容',
+      notes: notes,
       htmlUrl: kGithubReleasesPageUrl,
-      assets: <ReleaseAsset>[_setupAsset],
+      assets: const <ReleaseAsset>[_setupAsset],
     ),
     distribution: distribution,
     matchedAsset: matchedAsset,
@@ -360,5 +361,64 @@ void main() {
     expect(find.text('前往 GitHub'), findsOneWidget);
     expect(find.text('自动下载并安装'), findsNothing);
     expect(fake.downloadCalls, 0);
+  });
+
+  group('selectReleaseNotesForLocale', () {
+    const bilingual = '''
+### 中文
+
+* **修复：** 同步恢复后主页为空的问题
+* 支持 `subs.db` 热重载
+
+### English
+
+* **Fix:** empty home screen after sync
+''';
+
+    test('extracts only the Chinese section when preferChinese', () {
+      final notes = selectReleaseNotesForLocale(bilingual, preferChinese: true);
+      expect(notes, contains('同步恢复后主页为空的问题'));
+      expect(notes, contains('热重载'));
+      expect(notes, isNot(contains('English')));
+      expect(notes, isNot(contains('empty home')));
+    });
+
+    test('extracts only the English section when not preferChinese', () {
+      final notes =
+          selectReleaseNotesForLocale(bilingual, preferChinese: false);
+      expect(notes, contains('empty home screen after sync'));
+      expect(notes, isNot(contains('同步恢复后主页为空的问题')));
+    });
+
+    test('returns trimmed raw notes without bilingual headings', () {
+      const raw = '  纯文本更新说明，没有分段标题  ';
+      final notes = selectReleaseNotesForLocale(raw, preferChinese: true);
+      expect(notes, '纯文本更新说明，没有分段标题');
+    });
+  });
+
+  testWidgets(
+      'update dialog renders cleaned bilingual release notes without markdown',
+      (tester) async {
+    final fake = _FakeUpdateService();
+    fake.result = _fakeResult(
+      distribution: AppDistribution.windowsSetup,
+      hasUpdate: true,
+      matchedAsset: _setupAsset,
+      notes: '### 中文\n\n* **修复：** 同步恢复后主页为空的问题\n'
+          '* 支持 `subs.db` 热重载\n\n### English\n\n'
+          '* **Fix:** empty home screen after sync\n',
+    );
+    await _pumpUpdateApp(tester, fake);
+    await _openUpdateDialog(tester);
+
+    // The zh locale picks the Chinese section only.
+    expect(find.textContaining('English'), findsNothing);
+    expect(find.textContaining('empty home'), findsNothing);
+    expect(find.textContaining('• 修复：'), findsOneWidget);
+    expect(find.textContaining('subs.db'), findsOneWidget);
+    // No raw Markdown markers may leak into the rendered text.
+    expect(find.textContaining('**'), findsNothing);
+    expect(find.textContaining('`'), findsNothing);
   });
 }

@@ -9,7 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.3.1+84] - 2026-12-15
 
-* **Fix (Sync live reload):** Fixed a critical `riverpod` `@JsonPersist()` rebuild bug where `SubsController`, `SettingsController`, and `Brands` skipped reading newly restored SQLite databases after `ref.invalidate(...)` (`ref.isFirstBuild == false`) and overwrote the restored `subs.db` / `settings.db` / `brands.db` files on disk with stale pre-sync empty state. Synced data now reloads immediately in place across both WebDAV pull and LAN QR sync without requiring an app restart.
+### 中文
+
+* **修复同步恢复后主页仍显示为空的问题：** 修复从坚果云或局域网扫码恢复数据后，控制器未及时重载新数据库导致旧空状态写回覆盖的问题；现在同步完成后无需重启应用即可立即显示全部订阅与设置。
+
+### English
+
+* **Fix empty screen after sync restore:** Fixed a rebuild caching issue where subscriptions, settings, and custom brands skipped reading newly restored SQLite files on invalidation and overwrote them with stale pre-sync state. Restored data now appears immediately without restarting the app.
 
 ## [2.3.0+83] - 2026-12-15
 
