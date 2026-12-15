@@ -174,7 +174,10 @@
 		"finish": "Bitir",
 		"error_generic": "Bir şeyler ters gitti",
 		"second_page": "İkinci Sayfa",
-		"save": "Kaydet"
+		"save": "Kaydet",
+		"confirm": "Onayla",
+		"select_date": "Tarih seç",
+		"today": "Bugün"
 	},
 	"dialogs": {
 		"add_title": "Abonelik Ekle",

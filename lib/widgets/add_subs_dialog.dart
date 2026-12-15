@@ -18,6 +18,7 @@ import '../utils/billing_labels.dart';
 import '../utils/brand_utils.dart';
 import '../utils/color_palette.dart';
 import 'brand_logo.dart';
+import 'cadenza_date_picker.dart';
 import 'currency_dropdown.dart';
 import 'exchange_rate_dialog.dart';
 import 'live_conversion_banner.dart';
@@ -898,11 +899,12 @@ class AddSubsSheet extends HookConsumerWidget {
                               // First charge
                               InkWell(
                                 onTap: () async {
-                                  final pickedDate = await showDatePicker(
+                                  final pickedDate = await showCadenzaDatePicker(
                                     context: context,
                                     initialDate: draftSlice.value.startDate,
-                                    firstDate: DateTime(2020),
+                                    firstDate: DateTime(2000),
                                     lastDate: DateTime(2100),
+                                    helpText: 'dialogs.first_charge'.tr(),
                                   );
                                   if (!context.mounted) return;
                                   if (pickedDate != null) {
@@ -1001,13 +1003,14 @@ class AddSubsSheet extends HookConsumerWidget {
                                 // Trial ends
                                 InkWell(
                                   onTap: () async {
-                                    final pickedDate = await showDatePicker(
+                                    final pickedDate = await showCadenzaDatePicker(
                                       context: context,
                                       initialDate:
                                           draftSlice.value.trialEndDate ??
                                           DateTime.now(),
-                                      firstDate: DateTime(2020),
+                                      firstDate: DateTime(2000),
                                       lastDate: DateTime(2100),
+                                      helpText: 'dialogs.trial_ends_label'.tr(),
                                     );
                                     if (!context.mounted) return;
                                     if (pickedDate != null) {

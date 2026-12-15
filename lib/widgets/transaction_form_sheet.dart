@@ -6,6 +6,7 @@ import '../models/currency.dart';
 import '../models/daily_transaction.dart';
 import '../providers/settings_controller.dart';
 import '../providers/transactions_controller.dart';
+import 'cadenza_date_picker.dart';
 import 'currency_dropdown.dart';
 
 Future<void> showTransactionFormSheet(
@@ -77,11 +78,12 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await showCadenzaDatePicker(
       context: context,
       initialDate: _date,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
+      helpText: 'ledger.date'.tr(),
     );
     if (picked != null && mounted) {
       setState(() => _date = picked);

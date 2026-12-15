@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.2+85] - 2026-12-15
+
+### 中文
+
+* **统一全新三级日期选择器：** 新建订阅、编辑订阅、记账与订阅详情页全部升级为统一的年 / 月 / 日三级日历弹窗；顶部独立拆分「年份」与「月份」胶囊按钮，支持 12 个月网格一键直达、跨月与闰年日期自动修正以及「今天」快捷跳转，并修复了订阅详情页开始日期滚动即直接保存的问题。
+
+### English
+
+* **Unified three-level date picker:** Replaced all date pickers across New Subscription, Edit Subscription, Ledger, and Subscription Details with a unified Year / Month / Day calendar dialog featuring independent Year and Month selector pills, a 12-month quick grid, automatic end-of-month and leap-year clamping, a "Today" shortcut, and explicit Cancel/Confirm actions on Subscription Details.
+
 ## [2.3.1+84] - 2026-12-15
 
 ### 中文

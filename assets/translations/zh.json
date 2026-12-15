@@ -174,7 +174,10 @@
 		"finish": "完成",
 		"error_generic": "出了点问题",
 		"second_page": "第二页",
-		"save": "保存"
+		"save": "保存",
+		"confirm": "确定",
+		"select_date": "选择日期",
+		"today": "今天"
 	},
 	"dialogs": {
 		"add_title": "添加订阅",

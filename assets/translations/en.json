@@ -174,7 +174,10 @@
 		"finish": "Finish",
 		"error_generic": "Something went wrong",
 		"second_page": "Second Page",
-		"save": "Save"
+		"save": "Save",
+		"confirm": "Confirm",
+		"select_date": "Select date",
+		"today": "Today"
 	},
 	"dialogs": {
 		"add_title": "Add Subscription",

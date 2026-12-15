@@ -15,6 +15,7 @@ import '../providers/subs_controller.dart';
 import '../utils/brand_utils.dart';
 import '../utils/color_palette.dart';
 import 'brand_logo.dart';
+import 'cadenza_date_picker.dart';
 import 'currency_dropdown.dart';
 import 'exchange_rate_dialog.dart';
 import 'live_conversion_banner.dart';
@@ -425,12 +426,14 @@ class EditSubsDialog extends HookConsumerWidget {
                       ),
                     ListTile(
                       onTap: () async {
-                        final pickedDate = await showDatePicker(
+                        final pickedDate = await showCadenzaDatePicker(
                           context: context,
                           initialDate: draftSlice.value.startDate,
-                          firstDate: DateTime(2024),
+                          firstDate: DateTime(2000),
                           lastDate: DateTime(2100),
+                          helpText: 'dialogs.start_date'.tr(),
                         );
+                        if (!context.mounted) return;
                         if (pickedDate != null) {
                           draftSlice.value = draftSlice.value.copyWith(
                             startDate: pickedDate,

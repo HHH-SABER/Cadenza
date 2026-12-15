@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +22,7 @@ import '../utils/currency_labels.dart';
 import '../utils/manage_url.dart';
 import '../utils/payment_methods.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/cadenza_date_picker.dart';
 import '../widgets/exchange_rate_dialog.dart';
 import '../widgets/status_picker.dart';
 
@@ -160,29 +163,21 @@ class _FrequencyPickerSheetState extends State<_FrequencyPickerSheet> {
   }
 }
 
-void _showDatePicker(
+Future<void> _showDatePicker(
   BuildContext context,
   SubSlice draft,
   void Function(SubSlice) onUpdate,
-) {
-  showCupertinoModalPopup<void>(
+) async {
+  final picked = await showCadenzaDatePicker(
     context: context,
-    builder: (ctx) {
-      final theme = Theme.of(ctx);
-      return Container(
-        height: 250,
-        color: theme.colorScheme.surface,
-        child: CupertinoDatePicker(
-          mode: CupertinoDatePickerMode.date,
-          initialDateTime: draft.startDate,
-          onDateTimeChanged: (date) {
-            final updated = draft.copyWith(startDate: date);
-            onUpdate(updated);
-          },
-        ),
-      );
-    },
+    initialDate: draft.startDate,
+    firstDate: DateTime(2000),
+    lastDate: DateTime(2100),
+    helpText: 'dialogs.start_date'.tr(),
   );
+  if (picked != null && context.mounted) {
+    onUpdate(draft.copyWith(startDate: picked));
+  }
 }
 
 Future<void> _confirmDelete(
@@ -1038,49 +1033,21 @@ Future<void> _openManageUrl(BuildContext context, String? url) async {
   }
 }
 
-void _showTrialEndPicker(
+Future<void> _showTrialEndPicker(
   BuildContext context,
   DateTime? current,
   ValueChanged<DateTime> onSelected,
-) {
-  var selected = current ?? DateTime.now();
-  showCupertinoModalPopup<DateTime?>(
+) async {
+  final picked = await showCadenzaDatePicker(
     context: context,
-    builder: (ctx) {
-      final theme = Theme.of(ctx);
-      return ColoredBox(
-        color: theme.colorScheme.surface,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                CupertinoButton(
-                  child: Text('detail.cancel'.tr()),
-                  onPressed: () => Navigator.of(ctx).pop(),
-                ),
-                CupertinoButton(
-                  child: Text('common.save'.tr()),
-                  onPressed: () => Navigator.of(ctx).pop(selected),
-                ),
-              ],
-            ),
-            SizedBox(
-              height: 216,
-              child: CupertinoDatePicker(
-                mode: CupertinoDatePickerMode.date,
-                initialDateTime: selected,
-                onDateTimeChanged: (date) => selected = date,
-              ),
-            ),
-          ],
-        ),
-      );
-    },
-  ).then((result) {
-    if (result != null) onSelected(result);
-  });
+    initialDate: current ?? DateTime.now(),
+    firstDate: DateTime(2000),
+    lastDate: DateTime(2100),
+    helpText: 'dialogs.trial_ends_label'.tr(),
+  );
+  if (picked != null && context.mounted) {
+    onSelected(picked);
+  }
 }
 
 const _paymentSuggestionKeys = [
@@ -1397,7 +1364,7 @@ class SubDetailScreen extends HookConsumerWidget {
                 onTapFrequency: () =>
                     _showFrequencyPicker(context, draft.value, saveUpdate),
                 onTapDate: () =>
-                    _showDatePicker(context, draft.value, saveUpdate),
+                    unawaited(_showDatePicker(context, draft.value, saveUpdate)),
                 onTapColor: () => _showColorPicker(
                   context,
                   draft.value.color,
@@ -1444,11 +1411,13 @@ class SubDetailScreen extends HookConsumerWidget {
                   draft.value.status,
                   (status) => saveUpdate(draft.value.copyWith(status: status)),
                 ),
-                onTapTrialEnds: () => _showTrialEndPicker(
-                  context,
-                  draft.value.trialEndDate,
-                  (date) =>
-                      saveUpdate(draft.value.copyWith(trialEndDate: date)),
+                onTapTrialEnds: () => unawaited(
+                  _showTrialEndPicker(
+                    context,
+                    draft.value.trialEndDate,
+                    (date) =>
+                        saveUpdate(draft.value.copyWith(trialEndDate: date)),
+                  ),
                 ),
               ),
             ),
