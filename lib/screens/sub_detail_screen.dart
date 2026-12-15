@@ -51,96 +51,113 @@ void _showFrequencyPicker(
   SubSlice draft,
   void Function(SubSlice) onUpdate,
 ) {
-  const frequencies = Frequency.values;
-  var current = draft;
-
   showCupertinoModalPopup<void>(
     context: context,
-    builder: (ctx) {
-      final theme = Theme.of(ctx);
-      final textStyle = TextStyle(color: theme.colorScheme.onSurface);
-      return StatefulBuilder(
-        builder: (ctx, setState) {
-          void update(SubSlice next) {
-            setState(() => current = next);
-            onUpdate(next);
-          }
+    builder: (ctx) => _FrequencyPickerSheet(draft: draft, onUpdate: onUpdate),
+  );
+}
 
-          return Container(
-            height: 290,
-            color: theme.colorScheme.surface,
-            child: SafeArea(
-              top: false,
-              child: Column(
+class _FrequencyPickerSheet extends StatefulWidget {
+  const _FrequencyPickerSheet({required this.draft, required this.onUpdate});
+
+  final SubSlice draft;
+  final void Function(SubSlice) onUpdate;
+
+  @override
+  State<_FrequencyPickerSheet> createState() => _FrequencyPickerSheetState();
+}
+
+class _FrequencyPickerSheetState extends State<_FrequencyPickerSheet> {
+  static const _frequencies = Frequency.values;
+
+  late SubSlice _current;
+  late final FixedExtentScrollController _intervalCtrl;
+  late final FixedExtentScrollController _frequencyCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _current = widget.draft;
+    _intervalCtrl = FixedExtentScrollController(
+      initialItem: _current.period.clamp(1, SubSlice.maxInterval) - 1,
+    );
+    _frequencyCtrl = FixedExtentScrollController(
+      initialItem: _frequencies.indexOf(_current.frequency),
+    );
+  }
+
+  @override
+  void dispose() {
+    _intervalCtrl.dispose();
+    _frequencyCtrl.dispose();
+    super.dispose();
+  }
+
+  void _update(SubSlice next) {
+    setState(() => _current = next);
+    widget.onUpdate(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textStyle = TextStyle(color: theme.colorScheme.onSurface);
+    return Container(
+      height: 290,
+      color: theme.colorScheme.surface,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 16, bottom: 4),
+              child: Text(
+                _current.cycleLabel,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Row(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 16, bottom: 4),
-                    child: Text(
-                      current.cycleLabel,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                  Expanded(
+                    child: CupertinoPicker(
+                      itemExtent: 40,
+                      scrollController: _intervalCtrl,
+                      onSelectedItemChanged: (i) =>
+                          _update(_current.copyWith(interval: i + 1)),
+                      children: List.generate(
+                        SubSlice.maxInterval,
+                        (i) => Center(child: Text('${i + 1}', style: textStyle)),
                       ),
                     ),
                   ),
                   Expanded(
-                    child: Row(
+                    child: CupertinoPicker(
+                      itemExtent: 40,
+                      scrollController: _frequencyCtrl,
+                      onSelectedItemChanged: (i) =>
+                          _update(_current.copyWith(frequency: _frequencies[i])),
                       children: [
-                        Expanded(
-                          child: CupertinoPicker(
-                            itemExtent: 40,
-                            scrollController: FixedExtentScrollController(
-                              initialItem:
-                                  current.period.clamp(
-                                    1,
-                                    SubSlice.maxInterval,
-                                  ) -
-                                  1,
-                            ),
-                            onSelectedItemChanged: (i) =>
-                                update(current.copyWith(interval: i + 1)),
-                            children: List.generate(
-                              SubSlice.maxInterval,
-                              (i) => Center(
-                                child: Text('${i + 1}', style: textStyle),
-                              ),
+                        for (final f in _frequencies)
+                          Center(
+                            child: Text(
+                              'frequency.unit.${f.name}'.plural(_current.period),
+                              style: textStyle,
                             ),
                           ),
-                        ),
-                        Expanded(
-                          child: CupertinoPicker(
-                            itemExtent: 40,
-                            scrollController: FixedExtentScrollController(
-                              initialItem: frequencies.indexOf(
-                                current.frequency,
-                              ),
-                            ),
-                            onSelectedItemChanged: (i) => update(
-                              current.copyWith(frequency: frequencies[i]),
-                            ),
-                            children: [
-                              for (final f in frequencies)
-                                Center(
-                                  child: Text(
-                                    'frequency.unit.${f.name}'.plural(
-                                      current.period,
-                                    ),
-                                    style: textStyle,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
                       ],
                     ),
                   ),
                 ],
               ),
             ),
-          );
-        },
-      );
-    },
-  );
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 void _showDatePicker(
@@ -256,11 +273,12 @@ void _showColorPicker(
             (c) => c.toARGB32() == currentColor.toARGB32(),
           );
 
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(ctx).viewInsets.bottom,
-            ),
-            child: Column(
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(ctx).viewInsets.bottom,
+              ),
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const SizedBox(height: 12),
@@ -379,6 +397,7 @@ void _showColorPicker(
                 ),
                 const SizedBox(height: 24),
               ],
+              ),
             ),
           );
         },
@@ -555,6 +574,8 @@ void _showReminderPicker(
 ) {
   var current = draft;
   showModalBottomSheet<void>(
+    useRootNavigator: true,
+    isScrollControlled: true,
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) {
@@ -568,7 +589,8 @@ void _showReminderPicker(
             current.reminderMode == ReminderMode.dayBefore ||
             current.reminderMode == ReminderMode.both;
         return SafeArea(
-          child: Column(
+          child: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -638,6 +660,7 @@ void _showReminderPicker(
               ),
               const SizedBox(height: 8),
             ],
+            ),
           ),
         );
       },
@@ -802,6 +825,7 @@ void _showManageUrlInput(
   ValueChanged<String?> onSelected,
 ) {
   showModalBottomSheet<void>(
+    useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     builder: (ctx) {
@@ -829,14 +853,15 @@ void _showManageUrlInput(
                 onSelected(url);
               }
 
-              return Padding(
-                padding: EdgeInsets.only(
-                  left: 24,
-                  right: 24,
-                  top: 24,
-                  bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-                ),
-                child: Column(
+              return SafeArea(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.only(
+                    left: 24,
+                    right: 24,
+                    top: 24,
+                    bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+                  ),
+                  child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -876,6 +901,7 @@ void _showManageUrlInput(
                       ],
                     ),
                   ],
+                  ),
                 ),
               );
             },
@@ -1075,6 +1101,7 @@ void _showPaymentInput(
   String? clean(String v) => v.trim().isEmpty ? null : v.trim();
 
   showModalBottomSheet<void>(
+    useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     // Controllers live as long as the sheet's widget (see _showManageUrlInput).
@@ -1094,14 +1121,15 @@ void _showPaymentInput(
           );
         }
 
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 24,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: Column(
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.only(
+              left: 24,
+              right: 24,
+              top: 24,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1151,6 +1179,7 @@ void _showPaymentInput(
                 child: Text('common.save'.tr()),
               ),
             ],
+            ),
           ),
         );
       },
@@ -1164,6 +1193,7 @@ void _showNoteInput(
   ValueChanged<String?> onSelected,
 ) {
   showModalBottomSheet<void>(
+    useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     // The controller lives as long as the sheet's widget (see
@@ -1171,41 +1201,43 @@ void _showNoteInput(
     builder: (_) => HookBuilder(
       builder: (ctx) {
         final controller = useTextEditingController(text: current ?? '');
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 24,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'detail.note'.tr(),
-                style: Theme.of(ctx).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  hintText: 'detail.note_hint'.tr(),
-                  border: const OutlineInputBorder(),
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.only(
+              left: 24,
+              right: 24,
+              top: 24,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'detail.note'.tr(),
+                  style: Theme.of(ctx).textTheme.titleMedium,
                 ),
-              ),
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  final trimmed = controller.text.trim();
-                  onSelected(trimmed.isEmpty ? null : trimmed);
-                },
-                child: Text('common.save'.tr()),
-              ),
-            ],
+                const SizedBox(height: 16),
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    hintText: 'detail.note_hint'.tr(),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    final trimmed = controller.text.trim();
+                    onSelected(trimmed.isEmpty ? null : trimmed);
+                  },
+                  child: Text('common.save'.tr()),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -1233,7 +1265,7 @@ class SubDetailScreen extends HookConsumerWidget {
       return const Scaffold();
     }
     final settings = settingsAsync.value;
-    final symbol = settings?.currencyOf(liveSlice).symbol ?? '';
+    final symbol = settings?.currencyOf(liveSlice).displaySymbol ?? '';
 
     final draft = useState<SubSlice>(liveSlice);
 
@@ -1309,6 +1341,7 @@ class SubDetailScreen extends HookConsumerWidget {
         ),
         actions: [
           IconButton(
+            tooltip: 'home.delete'.tr(),
             onPressed: () => _confirmDelete(context, ref, liveSlice),
             icon: Icon(Icons.delete_outline, color: theme.colorScheme.error),
           ),
@@ -1491,28 +1524,12 @@ class _HeroSection extends StatelessWidget {
         children: [
           GestureDetector(
             onTap: onTapColor,
-            child: slice.brand != null
-                ? BrandLogo(brand: slice.brand, size: 72)
-                : Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: Color(slice.color),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Center(
-                      child: Text(
-                        slice.name.isNotEmpty
-                            ? slice.name[0].toUpperCase()
-                            : '?',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
+            child: SubLeadingIcon(
+              name: slice.name,
+              brand: slice.brand,
+              color: Color(slice.color),
+              size: 72,
+            ),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -1533,6 +1550,7 @@ class _HeroSection extends StatelessWidget {
                           backgroundCursorColor:
                               theme.colorScheme.onSurfaceVariant,
                           onSubmitted: (_) => onSaveName(),
+                          onTapOutside: (_) => onSaveName(),
                           textInputAction: TextInputAction.done,
                         ),
                       ),
@@ -1554,7 +1572,7 @@ class _HeroSection extends StatelessWidget {
                 if (slice.brand?.category != null) ...[
                   const SizedBox(height: 4),
                   Text(
-                    slice.brand!.category!,
+                    localizedCategoryLabel(slice.brand!.category!),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -1807,9 +1825,12 @@ class _DetailsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final categoryValue = slice.brand != null
-        ? (slice.brand!.category ?? 'detail.not_set'.tr())
-        : (slice.category ?? 'detail.not_set'.tr());
+    final rawCategory = slice.brand != null
+        ? slice.brand!.category
+        : slice.category;
+    final categoryValue = rawCategory != null
+        ? localizedCategoryLabel(rawCategory)
+        : 'detail.not_set'.tr();
 
     final rows = <Widget>[
       _DetailRow(

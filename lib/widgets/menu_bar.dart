@@ -10,12 +10,14 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/router_config.dart';
+import '../layout/root_layout.dart';
 import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
 import '../services/export_formats.dart';
 import '../utils/app_name.dart';
 import '../utils/backup_file.dart';
 import 'add_subs_dialog.dart';
+import 'update_dialog.dart';
 
 class SidebarMenu extends ConsumerStatefulWidget {
   const SidebarMenu({super.key});
@@ -41,28 +43,33 @@ class _MenubarState extends ConsumerState<SidebarMenu> {
     'https://github.com/HHH-SABER/Cadenza/blob/main/docs/terms-and-conditions.md',
   );
 
-  Future<void> _launchUrl() async {
-    if (!await launchUrl(_url, mode: LaunchMode.externalApplication)) {
-      throw Exception('Could not launch $_url');
+  Future<void> _launchExternal(Uri uri) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) {
+        messenger?.showSnackBar(
+          SnackBar(content: Text('common.error_generic'.tr())),
+        );
+      }
+    } catch (_) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text('common.error_generic'.tr())),
+      );
     }
   }
 
-  Future<void> _launchPrivacyPolicy() async {
-    if (!await launchUrl(
-      _privacyPolicyUrl,
-      mode: LaunchMode.externalApplication,
-    )) {
-      throw Exception('Could not launch $_privacyPolicyUrl');
-    }
-  }
+  Future<void> _launchUrl() => _launchExternal(_url);
 
-  Future<void> _launchTermsAndConditions() async {
-    if (!await launchUrl(_termsUrl, mode: LaunchMode.externalApplication)) {
-      throw Exception('Could not launch $_termsUrl');
-    }
-  }
+  Future<void> _launchPrivacyPolicy() => _launchExternal(_privacyPolicyUrl);
+
+  Future<void> _launchTermsAndConditions() => _launchExternal(_termsUrl);
 
   Future<void> _exportSubscriptions() async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       final controller = ref.read(subsControllerProvider.notifier);
       final jsonString = await controller.exportToJson();
@@ -78,23 +85,19 @@ class _MenubarState extends ConsumerState<SidebarMenu> {
         ShareParams(files: [XFile(tempFile.path)]),
       );
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('menu.export_success'.tr()),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text('menu.export_success'.tr()),
+          backgroundColor: Colors.green,
+        ),
+      );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('menu.export_error_generic'.tr()),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text('menu.export_error_generic'.tr()),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
@@ -218,6 +221,14 @@ class _MenubarState extends ConsumerState<SidebarMenu> {
               ],
             ),
             actions: [
+              TextButton(
+                onPressed: () {
+                  final hostContext = rootScaffoldKey.currentContext ?? context;
+                  Navigator.of(ctx).pop();
+                  unawaited(showUpdateCheckDialog(hostContext));
+                },
+                child: Text('update.check_title'.tr()),
+              ),
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(),
                 child: Text('common.back'.tr()),

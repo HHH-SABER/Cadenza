@@ -136,10 +136,15 @@ class AnalyticsScreen extends HookConsumerWidget {
     final total =
         sorted.fold<double>(0, (a, b) => a + b.monthlyAmount) * multiplier;
     final now = DateTime.now();
-    final saved = settings
-        .inDisplay(slices)
-        .subs
-        .fold<double>(0, (a, b) => a + b.savedSinceCancel(now));
+    final cancelledOnly = slices
+        .where((s) => s.status == SubStatus.cancelled && s.cancelledAt != null)
+        .toList(growable: false);
+    final saved = cancelledOnly.isEmpty
+        ? 0.0
+        : settings
+              .inDisplay(cancelledOnly)
+              .subs
+              .fold<double>(0, (a, b) => a + b.savedSinceCancel(now));
     final (txStart, txEnd) = _txWindow(period.value, now);
     final rawTxSummary = summarizeTransactions(
       transactions,
@@ -150,18 +155,25 @@ class AnalyticsScreen extends HookConsumerWidget {
         convertBase: settings.rateBetween,
       ),
     );
-    final mainToDisplay =
-        settings.rateBetween(settings.currency, displayCurrency) ?? 1.0;
+    final mainToDisplay = settings.rateBetween(
+      settings.currency,
+      displayCurrency,
+    );
+    final hasTxDisplayRate = mainToDisplay != null;
+    final txScale = mainToDisplay ?? 1.0;
+    final txDisplaySymbol = hasTxDisplayRate
+        ? displaySymbol
+        : settings.currency.displaySymbol;
     final txSummary = PeriodTransactionSummary(
-      totalExpense: rawTxSummary.totalExpense * mainToDisplay,
-      totalIncome: rawTxSummary.totalIncome * mainToDisplay,
+      totalExpense: rawTxSummary.totalExpense * txScale,
+      totalIncome: rawTxSummary.totalIncome * txScale,
       expenseCount: rawTxSummary.expenseCount,
       incomeCount: rawTxSummary.incomeCount,
       expenseByCategory: [
         for (final c in rawTxSummary.expenseByCategory)
           CategorySpend(
             category: c.category,
-            amount: c.amount * mainToDisplay,
+            amount: c.amount * txScale,
             count: c.count,
           ),
       ],
@@ -177,7 +189,10 @@ class AnalyticsScreen extends HookConsumerWidget {
 
     return SafeArea(
       bottom: false,
-      child: SingleChildScrollView(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           16,
           16,
@@ -238,6 +253,8 @@ class AnalyticsScreen extends HookConsumerWidget {
               fixedCount: sorted.length,
               txSummary: txSummary,
               currency: displaySymbol,
+              txCurrency: txDisplaySymbol,
+              hasTxDisplayRate: hasTxDisplayRate,
             ),
             const SizedBox(height: 16),
             if (wrappedYear != null) ...[
@@ -293,21 +310,31 @@ class AnalyticsScreen extends HookConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'analytics.chart_title'.tr(),
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        if (chartMode.value == _ChartMode.price)
-                          Text(
-                            period.value.totalLabelKey.tr(),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
+                        Flexible(
+                          child: Text(
+                            'analytics.chart_title'.tr(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w600),
                           ),
+                        ),
+                        if (chartMode.value == _ChartMode.price) ...[
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              period.value.totalLabelKey.tr(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -417,7 +444,7 @@ class AnalyticsScreen extends HookConsumerWidget {
               const SizedBox(height: 28),
               _DailyCategorySection(
                 summary: txSummary,
-                currency: displaySymbol,
+                currency: txDisplaySymbol,
               ),
             ],
             if (txSummary.missingRateCount > 0) ...[
@@ -431,7 +458,19 @@ class AnalyticsScreen extends HookConsumerWidget {
                 ),
               ),
             ],
+            if (!hasTxDisplayRate &&
+                (txSummary.totalExpense > 0 || txSummary.totalIncome > 0)) ...[
+              const SizedBox(height: 8),
+              _MissingRatesNote(
+                currencies: [settings.currency],
+                onRefresh: () => ref
+                    .read(exchangeRateSyncProvider.notifier)
+                    .refresh(force: true),
+              ),
+            ],
           ],
+        ),
+      ),
         ),
       ),
     );
@@ -444,20 +483,26 @@ class _FixedVsDailyCard extends StatelessWidget {
     required this.fixedCount,
     required this.txSummary,
     required this.currency,
+    required this.txCurrency,
+    required this.hasTxDisplayRate,
   });
 
   final double fixedTotal;
   final int fixedCount;
   final PeriodTransactionSummary txSummary;
   final String currency;
+  final String txCurrency;
+  final bool hasTxDisplayRate;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final dailyTotal = txSummary.totalExpense;
-    final combined = fixedTotal + dailyTotal;
-    final fixedShare = combined > 0 ? fixedTotal / combined : 0.0;
+    final combined = hasTxDisplayRate ? fixedTotal + dailyTotal : null;
+    final fixedShare = combined != null && combined > 0
+        ? fixedTotal / combined
+        : 0.0;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -517,7 +562,7 @@ class _FixedVsDailyCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '$currency${dailyTotal.toStringAsFixed(2)}',
+                      '$txCurrency${dailyTotal.toStringAsFixed(2)}',
                       style: theme.textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                         color: cs.primary,
@@ -535,7 +580,7 @@ class _FixedVsDailyCard extends StatelessWidget {
               ),
             ],
           ),
-          if (combined > 0) ...[
+          if (combined != null && combined > 0) ...[
             const SizedBox(height: 14),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
@@ -558,40 +603,60 @@ class _FixedVsDailyCard extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'analytics.combined_total'.tr(),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: cs.onSurfaceVariant,
+          if (combined != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    'analytics.combined_total'.tr(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
                 ),
-              ),
-              Text(
-                '$currency${combined.toStringAsFixed(2)}',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    '$currency${combined.toStringAsFixed(2)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
           if (txSummary.totalIncome > 0) ...[
             const SizedBox(height: 4),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'analytics.daily_income'.tr(),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
+                Flexible(
+                  child: Text(
+                    'analytics.daily_income'.tr(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
                 ),
-                Text(
-                  '+$currency${txSummary.totalIncome.toStringAsFixed(2)}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: cs.tertiary,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    '+$txCurrency${txSummary.totalIncome.toStringAsFixed(2)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: cs.tertiary,
+                    ),
                   ),
                 ),
               ],

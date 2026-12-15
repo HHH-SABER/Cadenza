@@ -99,47 +99,97 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
     final effectiveCategory = customCat.isNotEmpty ? customCat : _category;
 
     setState(() => _saving = true);
-    final notifier = ref.read(transactionsControllerProvider.notifier);
-    final existing = widget.existing;
-    if (existing != null) {
-      // Built by hand: copyWith can't clear the currency back to "main".
-      await notifier.updateTransaction(
-        DailyTransaction(
-          id: existing.id,
+    try {
+      final notifier = ref.read(transactionsControllerProvider.notifier);
+      final existing = widget.existing;
+      if (existing != null) {
+        // Built by hand: copyWith can't clear the currency back to "main".
+        await notifier.updateTransaction(
+          DailyTransaction(
+            id: existing.id,
+            amount: parsed,
+            type: _type,
+            category: effectiveCategory,
+            date: _date,
+            note: _noteCtrl.text.trim(),
+            currency: _currency,
+            fxRateAtCharge: existing.fxRateAtCharge,
+            fxBaseCurrency: existing.fxBaseCurrency,
+          ),
+        );
+      } else {
+        await notifier.addTransaction(
           amount: parsed,
           type: _type,
           category: effectiveCategory,
           date: _date,
           note: _noteCtrl.text.trim(),
           currency: _currency,
-          fxRateAtCharge: existing.fxRateAtCharge,
-          fxBaseCurrency: existing.fxBaseCurrency,
-        ),
-      );
-    } else {
-      await notifier.addTransaction(
-        amount: parsed,
-        type: _type,
-        category: effectiveCategory,
-        date: _date,
-        note: _noteCtrl.text.trim(),
-        currency: _currency,
-      );
-    }
-    if (mounted) {
-      Navigator.pop(context);
+        );
+      }
+      if (mounted) {
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
     }
   }
 
   Future<void> _delete() async {
     final existing = widget.existing;
     if (existing == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('ledger.delete_title'.tr()),
+        content: Text(
+          'ledger.delete_confirm'.tr(
+            args: [transactionCategoryLabel(existing.category)],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('home.cancel'.tr()),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              'home.delete'.tr(),
+              style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     setState(() => _saving = true);
-    await ref
-        .read(transactionsControllerProvider.notifier)
-        .deleteTransaction(existing.id);
-    if (mounted) {
-      Navigator.pop(context);
+    try {
+      await ref
+          .read(transactionsControllerProvider.notifier)
+          .deleteTransaction(existing.id);
+      if (mounted) {
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -179,10 +229,12 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                     ),
                     if (_isEditing)
                       IconButton(
+                        tooltip: 'home.delete'.tr(),
                         onPressed: _saving ? null : _delete,
                         icon: Icon(Icons.delete_outline, color: cs.error),
                       ),
                     IconButton(
+                      tooltip: 'dialogs.close_btn'.tr(),
                       onPressed: _saving ? null : () => Navigator.pop(context),
                       icon: const Icon(Icons.close),
                     ),
@@ -227,14 +279,17 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                     prefixText: symbol.isEmpty ? null : '$symbol ',
                     suffixIcon: currency == null
                         ? null
-                        : CurrencyDropdown(
-                            value: currency,
-                            onChanged: (c) {
-                              if (_saving) return;
-                              setState(
-                                () => _currency = c == mainCurrency ? null : c,
-                              );
-                            },
+                        : Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: CurrencyDropdown(
+                              value: currency,
+                              onChanged: (c) {
+                                if (_saving) return;
+                                setState(
+                                  () => _currency = c == mainCurrency ? null : c,
+                                );
+                              },
+                            ),
                           ),
                     suffixIconConstraints: const BoxConstraints(),
                     border: const OutlineInputBorder(),

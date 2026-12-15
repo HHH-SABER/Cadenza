@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -68,6 +66,7 @@ class HomeScreen extends HookConsumerWidget {
       resizeToAvoidBottomInset: false,
       appBar: CadenzaAppBar(
         trailing: IconButton(
+          tooltip: 'home.add_sub'.tr(),
           icon: const Icon(Icons.add),
           onPressed: () => showModalBottomSheet<void>(
             useRootNavigator: true,
@@ -174,7 +173,10 @@ class HomeScreen extends HookConsumerWidget {
 
     return SafeArea(
       bottom: false,
-      child: Column(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: Column(
         children: [
           if (ref.watch(wrappedStatsProvider) case final stats?) ...[
             _WrappedBanner(year: stats.year),
@@ -225,10 +227,19 @@ class HomeScreen extends HookConsumerWidget {
                   onPressed: onToggleSearch,
                   icon: Icon(searchOpen ? Icons.close : Icons.search),
                 ),
-                const Spacer(),
-                _LiquidGlassSegmentedControl(
-                  showYearly: showYearly,
-                  onToggle: onToggleYearly,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: _LiquidGlassSegmentedControl(
+                        showYearly: showYearly,
+                        onToggle: onToggleYearly,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -256,6 +267,8 @@ class HomeScreen extends HookConsumerWidget {
                   ),
           ),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -348,8 +361,6 @@ class _ArchiveButton extends StatelessWidget {
   }
 }
 
-const _archiveRowHeight = 72.0;
-
 class _ArchiveSheet extends StatelessWidget {
   const _ArchiveSheet({
     required this.archived,
@@ -392,39 +403,38 @@ class _ArchiveSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            // Sized to the rows (up to the sheet's max) so a short archive
-            // gives a short sheet; fixed row height, no shrinkWrap.
             Flexible(
-              child: SizedBox(
-                height: archived.length * _archiveRowHeight,
-                child: ListView.builder(
-                  itemExtent: _archiveRowHeight,
-                  itemCount: archived.length,
-                  itemBuilder: (_, i) {
-                    final s = archived[i];
-                    final saved = s.savedSinceCancel(DateTime.now()) / s.people;
-                    final symbol = settings.currencyOf(s).symbol;
-                    return ListTile(
-                      leading: _CompactSliceLeading(slice: s),
-                      title: Text(s.name),
-                      subtitle: Text(s.cycleLabel),
-                      trailing: saved > 0
-                          ? Text(
-                              'home.archive_saved'.tr(
-                                args: ['$symbol${saved.toStringAsFixed(2)}'],
-                              ),
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: theme.colorScheme.tertiary,
-                              ),
-                            )
-                          : null,
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        onOpen(s.id);
-                      },
-                    );
-                  },
-                ),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: archived.length,
+                itemBuilder: (_, i) {
+                  final s = archived[i];
+                  final saved = s.savedSinceCancel(DateTime.now()) / s.people;
+                  final symbol = settings.currencyOf(s).displaySymbol;
+                  return ListTile(
+                    leading: _CompactSliceLeading(slice: s),
+                    title: Text(
+                      s.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(s.cycleLabel),
+                    trailing: saved > 0
+                        ? Text(
+                            'home.archive_saved'.tr(
+                              args: ['$symbol${saved.toStringAsFixed(2)}'],
+                            ),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.tertiary,
+                            ),
+                          )
+                        : null,
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      onOpen(s.id);
+                    },
+                  );
+                },
               ),
             ),
             const SizedBox(height: 8),
@@ -468,42 +478,44 @@ class _SearchPanel extends HookWidget {
             onChanged: (q) => onChanged(filter.copyWith(query: q)),
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            height: 36,
-            child: ListView(
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              children: [
-                for (final eco in ecosystems) ...[
-                  FilterChip(
-                    label: Text('ecosystem.${eco.name}'.tr()),
-                    selected: filter.ecosystems.contains(eco),
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (on) => onChanged(
-                      filter.copyWith(
-                        ecosystems: on
-                            ? {...filter.ecosystems, eco}
-                            : ({...filter.ecosystems}..remove(eco)),
+              child: Row(
+                children: [
+                  for (final eco in ecosystems) ...[
+                    FilterChip(
+                      label: Text('ecosystem.${eco.name}'.tr()),
+                      selected: filter.ecosystems.contains(eco),
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (on) => onChanged(
+                        filter.copyWith(
+                          ecosystems: on
+                              ? {...filter.ecosystems, eco}
+                              : ({...filter.ecosystems}..remove(eco)),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                for (final status in statuses) ...[
-                  FilterChip(
-                    label: Text('detail.status_${status.name}'.tr()),
-                    selected: filter.statuses.contains(status),
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (on) => onChanged(
-                      filter.copyWith(
-                        statuses: on
-                            ? {...filter.statuses, status}
-                            : ({...filter.statuses}..remove(status)),
+                    const SizedBox(width: 8),
+                  ],
+                  for (final status in statuses) ...[
+                    FilterChip(
+                      label: Text('detail.status_${status.name}'.tr()),
+                      selected: filter.statuses.contains(status),
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (on) => onChanged(
+                        filter.copyWith(
+                          statuses: on
+                              ? {...filter.statuses, status}
+                              : ({...filter.statuses}..remove(status)),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
+                    const SizedBox(width: 8),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ],
@@ -643,22 +655,34 @@ class _UpcomingCard extends StatelessWidget {
                       color: theme.colorScheme.primary,
                     ),
                     const SizedBox(width: 10),
-                    Text(
-                      'home.upcoming_title'.tr(),
-                      style: theme.textTheme.labelLarge,
+                    Expanded(
+                      child: Text(
+                        'home.upcoming_title'.tr(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge,
+                      ),
                     ),
-                    const Spacer(),
-                    Text(
-                      'home.upcoming_count'.plural(count),
-                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'home.upcoming_count'.plural(count),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                      ),
                     ),
                     if (count > 0) ...[
                       const SizedBox(width: 10),
-                      Text(
-                        '$currencySymbol${total.toStringAsFixed(2)}',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.primary,
+                      Flexible(
+                        child: Text(
+                          '$currencySymbol${total.toStringAsFixed(2)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: theme.colorScheme.primary,
+                          ),
                         ),
                       ),
                     ],
@@ -739,10 +763,14 @@ class _UpcomingItemChip extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 5),
-            Text(
-              item.slice.name,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                item.slice.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             const SizedBox(width: 4),
@@ -1495,36 +1523,31 @@ class _SortButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _showSheet(context, ref),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerHigh.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: cs.outlineVariant.withValues(alpha: 0.45),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.sort, size: 16, color: cs.onSurface),
-                  const SizedBox(width: 6),
-                  Text(
-                    'home.sort'.tr(),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.labelMedium?.copyWith(color: cs.onSurface),
-                  ),
-                ],
-              ),
+    return Semantics(
+      button: true,
+      label: 'home.sort'.tr(),
+      child: Material(
+        color: cs.surfaceContainerHigh.withValues(alpha: 0.72),
+        shape: StadiumBorder(
+          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45)),
+        ),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: () => _showSheet(context, ref),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.sort, size: 16, color: cs.onSurface),
+                const SizedBox(width: 6),
+                Text(
+                  'home.sort'.tr(),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelMedium?.copyWith(color: cs.onSurface),
+                ),
+              ],
             ),
           ),
         ),
@@ -1540,6 +1563,7 @@ class _SortButton extends ConsumerWidget {
         settings?.toMain(s.monthlyAmount, settings.currencyOf(s)) ??
         s.monthlyAmount;
     showModalBottomSheet<void>(
+      useRootNavigator: true,
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -1606,60 +1630,62 @@ class _LiquidGlassSegmentedControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onToggle,
-      child: SizedBox(
-        height: 34,
-        child: Stack(
-          children: [
-            // Drives Stack width
-            Opacity(opacity: 0, child: _LabelsRow(showYearly: showYearly)),
-            // Background glass
-            Positioned.fill(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(17),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
-                      borderRadius: BorderRadius.circular(17),
-                      border: Border.all(
-                        color: cs.outlineVariant.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: const SizedBox.expand(),
-                  ),
+    return Semantics(
+      button: true,
+      toggled: showYearly,
+      label: '${'home.view_monthly'.tr()} / ${'home.view_yearly'.tr()}',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(17),
+        onTap: onToggle,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 34),
+          child: Stack(
+            children: [
+              // Drives Stack width without duplicating screen reader output.
+              ExcludeSemantics(
+                child: Opacity(
+                  opacity: 0,
+                  child: _LabelsRow(showYearly: showYearly),
                 ),
               ),
-            ),
-            // Animated sliding thumb
-            Positioned.fill(
-              child: AnimatedAlign(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeInOutCubic,
-                alignment: showYearly
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  widthFactor: 0.5,
-                  child: Padding(
-                    padding: const EdgeInsets.all(2),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: cs.surface.withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const SizedBox.expand(),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(17),
+                    border: Border.all(
+                      color: cs.outlineVariant.withValues(alpha: 0.35),
                     ),
                   ),
                 ),
               ),
-            ),
-            // Visible labels on top
-            _LabelsRow(showYearly: showYearly),
-          ],
+              // Animated sliding thumb
+              Positioned.fill(
+                child: AnimatedAlign(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeInOutCubic,
+                  alignment: showYearly
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: 0.5,
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: cs.surface.withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Visible labels on top
+              _LabelsRow(showYearly: showYearly),
+            ],
+          ),
         ),
       ),
     );
@@ -1693,9 +1719,11 @@ class _SegmentLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       child: Text(
         label.tr(),
+        maxLines: 1,
+        softWrap: false,
         style: theme.textTheme.labelSmall?.copyWith(
           fontWeight: active ? FontWeight.w600 : FontWeight.normal,
           color: theme.colorScheme.onSurface,

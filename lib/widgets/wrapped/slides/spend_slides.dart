@@ -72,7 +72,7 @@ class _SideYear extends StatelessWidget {
             child: FittedBox(
               child: Text(
                 '$year',
-                textScaler: TextScaler.noScaling,
+                textScaler: TextScaler.noScaling, // qa-ignore: A11Y_TEXT_SCALER_LOCK (FittedBox decorative year)
                 style: const TextStyle(
                   color: kWrappedLime,
                   fontSize: 200,

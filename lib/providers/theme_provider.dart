@@ -25,11 +25,13 @@ ThemeData lightTheme(Ref ref) {
       useM2StyleDividerInM3: true,
       inputDecoratorIsFilled: true,
       inputDecoratorBorderType: FlexInputBorderType.outline,
-      alignedDropdown: true,
+      alignedDropdown: false,
       navigationRailUseIndicator: true,
     ),
     visualDensity: FlexColorScheme.comfortablePlatformDensity,
     cupertinoOverrideTheme: const CupertinoThemeData(applyThemeToAll: true),
+    fontFamily: appFontFamily,
+    fontFamilyFallback: appFontFamilyFallback,
   );
 }
 
@@ -49,10 +51,12 @@ ThemeData darkTheme(Ref ref) {
       useM2StyleDividerInM3: true,
       inputDecoratorIsFilled: true,
       inputDecoratorBorderType: FlexInputBorderType.outline,
-      alignedDropdown: true,
+      alignedDropdown: false,
       navigationRailUseIndicator: true,
     ),
     visualDensity: FlexColorScheme.comfortablePlatformDensity,
     cupertinoOverrideTheme: const CupertinoThemeData(applyThemeToAll: true),
+    fontFamily: appFontFamily,
+    fontFamilyFallback: appFontFamilyFallback,
   );
 }

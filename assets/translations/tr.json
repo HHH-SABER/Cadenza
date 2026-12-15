@@ -622,5 +622,23 @@
 			"gift": "Hediye",
 			"other": "Diğer"
 		}
+	},
+	"update": {
+		"check_title": "Güncellemeleri denetle",
+		"check_subtitle": "GitHub üzerinden son sürümü kontrol et",
+		"checking": "Güncellemeler denetleniyor…",
+		"up_to_date": "Güncel sürümü kullanıyorsunuz",
+		"current_version": "Mevcut sürüm: {}",
+		"version_change": "Sürüm {} → {}",
+		"package_size": "Paket boyutu: {}",
+		"single_exe_notice": "Taşınabilir tek dosya sürümünü kullanıyorsunuz; uygulama içi otomatik güncelleme desteklenmez. Lütfen en son sürümü GitHub üzerinden indirin.",
+		"download_progress": "Güncelleme indiriliyor… {}",
+		"download_and_install": "İndir ve yükle",
+		"download_on_github": "GitHub'dan indir",
+		"open_github": "GitHub'ı aç",
+		"later": "Daha sonra",
+		"skip_version": "Bu sürümü atla",
+		"retry": "Yeniden dene",
+		"check_failed": "Güncelleme denetimi başarısız"
 	}
 }

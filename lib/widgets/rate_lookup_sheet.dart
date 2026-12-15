@@ -110,7 +110,7 @@ class _RateLookupSheetState extends ConsumerState<RateLookupSheet> {
         : null;
 
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
           20,
@@ -254,7 +254,11 @@ class _LookupField extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        SizedBox(width: 72, child: Text(label)),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 72),
+          child: Text(label),
+        ),
+        const SizedBox(width: 8),
         Expanded(child: child),
       ],
     );
@@ -274,12 +278,17 @@ class _CurrencyPicker extends StatelessWidget {
         value: value,
         isExpanded: true,
         isDense: true,
+        menuMaxHeight: 340,
+        borderRadius: BorderRadius.circular(12),
+        dropdownColor: Theme.of(context).colorScheme.surfaceContainerHigh,
         items: [
           for (final c in Currency.values)
             DropdownMenuItem(
               value: c,
               child: Text(
                 currencyTitle(c, context.locale),
+                maxLines: 1,
+                softWrap: false,
                 overflow: TextOverflow.ellipsis,
               ),
             ),

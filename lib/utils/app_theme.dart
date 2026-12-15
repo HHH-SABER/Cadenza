@@ -1,6 +1,22 @@
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+/// Unified Windows UI font so Latin, digits, and all Simplified Chinese glyphs
+/// share one consistent family instead of falling back per-character across
+/// different system CJK fonts.
+String? get appFontFamily =>
+    defaultTargetPlatform == TargetPlatform.windows
+        ? 'Microsoft YaHei UI'
+        : null;
+
+/// Fallback chain for Windows glyphs absent from Microsoft YaHei UI
+/// (e.g. the Turkish Lira sign `₺` U+20BA, which is provided by Segoe UI).
+List<String>? get appFontFamilyFallback =>
+    defaultTargetPlatform == TargetPlatform.windows
+        ? const ['Segoe UI', 'Microsoft YaHei']
+        : null;
 
 /// Brand coral — same value used as surfaceTint in AppTheme light theme.
 const Color kCoralAccent = Color(0xFFD83434);
@@ -59,12 +75,14 @@ abstract final class AppTheme {
       useM2StyleDividerInM3: true,
       inputDecoratorIsFilled: true,
       inputDecoratorBorderType: FlexInputBorderType.outline,
-      alignedDropdown: true,
+      alignedDropdown: false,
       navigationRailUseIndicator: true,
     ),
     // Direct ThemeData properties.
     visualDensity: FlexColorScheme.comfortablePlatformDensity,
     cupertinoOverrideTheme: const CupertinoThemeData(applyThemeToAll: true),
+    fontFamily: appFontFamily,
+    fontFamilyFallback: appFontFamilyFallback,
   );
 
   // The FlexColorScheme defined dark mode ThemeData.
@@ -79,11 +97,13 @@ abstract final class AppTheme {
       useM2StyleDividerInM3: true,
       inputDecoratorIsFilled: true,
       inputDecoratorBorderType: FlexInputBorderType.outline,
-      alignedDropdown: true,
+      alignedDropdown: false,
       navigationRailUseIndicator: true,
     ),
     // Direct ThemeData properties.
     visualDensity: FlexColorScheme.comfortablePlatformDensity,
     cupertinoOverrideTheme: const CupertinoThemeData(applyThemeToAll: true),
+    fontFamily: appFontFamily,
+    fontFamilyFallback: appFontFamilyFallback,
   );
 }

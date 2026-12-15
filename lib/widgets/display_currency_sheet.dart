@@ -15,129 +15,145 @@ Future<void> showDisplayCurrencySheet(
   WidgetRef ref,
   SettingsViewModel settings,
 ) {
-  final current = settings.effectiveDisplayCurrency;
   return showModalBottomSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
-    builder: (ctx) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(ctx).size.height * 0.72,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-              child: Row(
-                children: [
-                  Expanded(
+    builder: (ctx) => Consumer(
+      builder: (context, sheetRef, _) {
+        final latest =
+            sheetRef.watch(settingsControllerProvider).value ?? settings;
+        final current = latest.effectiveDisplayCurrency;
+        final isRefreshing = sheetRef.watch(
+          exchangeRateSyncProvider.select((s) => s.isRefreshing),
+        );
+        final theme = Theme.of(context);
+        final cs = theme.colorScheme;
+
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'currency.select_display_currency'.tr(),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: isRefreshing
+                            ? null
+                            : () {
+                                sheetRef
+                                    .read(exchangeRateSyncProvider.notifier)
+                                    .refresh(force: true);
+                              },
+                        icon: isRefreshing
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.refresh_rounded, size: 16),
+                        label: Text(
+                          isRefreshing
+                              ? 'rates.fetching'.tr()
+                              : 'rates.refresh_now'.tr(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
                     child: Text(
-                      'currency.select_display_currency'.tr(),
-                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                      'currency.display_currency_desc'.tr(
+                        args: [latest.currency.code],
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
                       ),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () {
-                      ref
-                          .read(exchangeRateSyncProvider.notifier)
-                          .refresh(force: true);
-                    },
-                    icon: const Icon(Icons.refresh_rounded, size: 16),
-                    label: Text('rates.refresh_now'.tr()),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'currency.display_currency_desc'.tr(
-                    args: [settings.currency.code],
-                  ),
-                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Consumer(
-              builder: (context, innerRef, _) {
-                final latest =
-                    innerRef.watch(settingsControllerProvider).value ??
-                    settings;
-                return SwitchListTile.adaptive(
+                const SizedBox(height: 6),
+                SwitchListTile.adaptive(
                   dense: true,
                   title: Text('currency.show_original_title'.tr()),
                   subtitle: Text('currency.show_original_desc'.tr()),
                   value: latest.showOriginalCurrency,
-                  onChanged: (v) => innerRef
+                  onChanged: (v) => sheetRef
                       .read(settingsControllerProvider.notifier)
                       .setShowOriginalCurrency(enabled: v),
-                );
-              },
-            ),
-            const Divider(height: 1),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final c in Currency.values)
-                    ListTile(
-                      leading: SizedBox(
-                        width: 40,
-                        child: Center(
-                          child: Text(
-                            c.displaySymbol,
-                            style: Theme.of(ctx).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const Divider(height: 1),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: Currency.values.length,
+                    itemBuilder: (context, index) {
+                      final c = Currency.values[index];
+                      return ListTile(
+                        leading: SizedBox(
+                          width: 40,
+                          child: Center(
+                            child: Text(
+                              c.displaySymbol,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                      title: Text(currencyName(c, ctx.locale)),
-                      subtitle: c == settings.currency
-                          ? Text('currency.main_accounting_tag'.tr())
-                          : (settings.rateBetween(c, settings.currency) != null
-                                ? null
-                                : Text(
-                                    'rates.missing_badge'.tr(),
-                                    style: TextStyle(
-                                      color: Theme.of(ctx).colorScheme.error,
-                                    ),
-                                  )),
-                      trailing: current == c
-                          ? Icon(
-                              Icons.check_circle_rounded,
-                              color: Theme.of(ctx).colorScheme.primary,
-                            )
-                          : null,
-                      onTap: () {
-                        ref
-                            .read(settingsControllerProvider.notifier)
-                            .updateDisplayCurrency(
-                              c == settings.currency ? null : c,
-                            );
-                        if (c != settings.currency && !settings.hasRate(c)) {
-                          ref
-                              .read(exchangeRateSyncProvider.notifier)
-                              .refresh(requiredCurrency: c);
-                        }
-                        Navigator.pop(ctx);
-                      },
-                    ),
-                ],
-              ),
+                        title: Text(currencyName(c, context.locale)),
+                        subtitle: c == latest.currency
+                            ? Text('currency.main_accounting_tag'.tr())
+                            : (latest.rateBetween(c, latest.currency) != null
+                                  ? null
+                                  : Text(
+                                      'rates.missing_badge'.tr(),
+                                      style: TextStyle(color: cs.error),
+                                    )),
+                        trailing: current == c
+                            ? Icon(Icons.check_circle_rounded, color: cs.primary)
+                            : null,
+                        onTap: () {
+                          sheetRef
+                              .read(settingsControllerProvider.notifier)
+                              .updateDisplayCurrency(
+                                c == latest.currency ? null : c,
+                              );
+                          if (c != latest.currency && !latest.hasRate(c)) {
+                            sheetRef
+                                .read(exchangeRateSyncProvider.notifier)
+                                .refresh(requiredCurrency: c);
+                          }
+                          Navigator.pop(context);
+                        },
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     ),
   );
 }

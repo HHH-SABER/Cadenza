@@ -90,6 +90,13 @@ GoRouter goRouter(Ref ref) {
       ),
       GoRoute(
         path: Routes.subscription.route,
+        redirect: (context, state) {
+          final extra = state.extra;
+          if (extra is! String || extra.isEmpty) {
+            return Routes.home.route;
+          }
+          return null;
+        },
         builder: (context, state) =>
             SubDetailScreen(id: state.extra! as String),
       ),

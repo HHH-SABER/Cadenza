@@ -66,6 +66,14 @@ class LiveConversionBanner extends StatelessWidget {
                       fontWeight: FontWeight.w500,
                     ),
                   )
+                : rate != null
+                ? Text(
+                    '1 ${billingCurrency.code} = ${formatRate(rate)} ${previewCurrency.code}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  )
                 : Text(
                     isRefreshing
                         ? 'rates.fetching'.tr()

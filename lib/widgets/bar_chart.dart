@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import '../models/brand.dart';
@@ -35,40 +37,47 @@ class _SubsBarState extends State<SubsBar> {
   ) {
     if (slices.isEmpty) return const SizedBox.shrink();
 
-    final maxY =
+    final rawMaxY =
         slices.fold<double>(
           0,
           (a, b) => a > b.monthlyAmount ? a : b.monthlyAmount,
         ) *
         multiplier;
+    final chartMaxY = math.max<double>(1, rawMaxY * 1.25);
 
-    return AspectRatio(
-      aspectRatio: 1.2,
-      child: BarChart(
-        BarChartData(
-          maxY: maxY * 1.25,
-          barGroups: List.generate(slices.length, (i) {
-            final s = slices[i];
-            final isTouched = i == touchedIndex;
-            return BarChartGroupData(
-              x: i,
-              barRods: [
-                BarChartRodData(
-                  toY: s.monthlyAmount * multiplier,
-                  color: Color(s.color),
-                  width: isTouched ? 22 : 16,
-                  borderRadius: BorderRadius.circular(5),
-                ),
-              ],
-              showingTooltipIndicators: isTouched ? [0] : [],
-            );
-          }),
-          barTouchData: BarTouchData(
-            touchCallback: (event, response) {
-              setState(() {
-                touchedIndex = response?.spot?.touchedBarGroupIndex;
-              });
-            },
+    return RepaintBoundary(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 360),
+        child: AspectRatio(
+          aspectRatio: 1.2,
+          child: BarChart(
+            BarChartData(
+              maxY: chartMaxY,
+              barGroups: List.generate(slices.length, (i) {
+                final s = slices[i];
+                final isTouched = i == touchedIndex;
+                return BarChartGroupData(
+                  x: i,
+                  barRods: [
+                    BarChartRodData(
+                      toY: s.monthlyAmount * multiplier,
+                      color: Color(s.color),
+                      width: isTouched ? 22 : 16,
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                  ],
+                  showingTooltipIndicators: isTouched ? [0] : [],
+                );
+              }),
+              barTouchData: BarTouchData(
+                touchCallback: (event, response) {
+                  final next = !event.isInterestedForInteractions
+                      ? null
+                      : response?.spot?.touchedBarGroupIndex;
+                  if (next != touchedIndex) {
+                    setState(() => touchedIndex = next);
+                  }
+                },
             touchTooltipData: BarTouchTooltipData(
               getTooltipColor: (group) => Colors.black87,
               getTooltipItem: (group, groupIndex, rod, rodIndex) {
@@ -135,7 +144,9 @@ class _SubsBarState extends State<SubsBar> {
               strokeWidth: 1,
             ),
           ),
-          borderData: FlBorderData(show: false),
+              borderData: FlBorderData(show: false),
+            ),
+          ),
         ),
       ),
     );

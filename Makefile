@@ -17,6 +17,15 @@ releaseApk:
 runnerBuild:
 	dart run build_runner build -d
 
+analyze:
+	flutter analyze --no-pub --fatal-infos --fatal-warnings
+
+test:
+	flutter test --no-pub
+
+qa:
+	dart run tool/qa_check.dart
+
 # Reminder planning across DST fall-back days (Turkey has no DST, so plain
 # `flutter test` never exercises it).
 testDst:

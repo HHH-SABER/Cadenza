@@ -1,5 +1,4 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
@@ -82,7 +81,7 @@ class AddSubsSheet extends HookConsumerWidget {
     final brandFocusNode = useFocusNode();
     final theme = Theme.of(context);
     final presetTab = useState(_PresetTab.popular);
-    useListenable(amountCtrl);
+    final isSubmitting = useRef(false);
 
     final draftSlice = useState<SubSlice>(
       SubSlice(
@@ -187,8 +186,14 @@ class AddSubsSheet extends HookConsumerWidget {
     /// fills the form from it. Parsing happens on the device; nothing is sent.
     Future<void> prefillFromClipboard(List<Brand> allBrands) async {
       final messenger = ScaffoldMessenger.maybeOf(context);
-      final data = await Clipboard.getData(Clipboard.kTextPlain);
-      final text = data?.text?.trim() ?? '';
+      String text;
+      try {
+        final data = await Clipboard.getData(Clipboard.kTextPlain);
+        text = data?.text?.trim() ?? '';
+      } catch (_) {
+        text = '';
+      }
+      if (!context.mounted) return;
       if (text.isEmpty) {
         messenger?.showSnackBar(
           SnackBar(content: Text('dialogs.paste_bill_empty'.tr())),
@@ -207,6 +212,7 @@ class AddSubsSheet extends HookConsumerWidget {
       if (brand != null) {
         selectBrand(brand);
       } else if (bill.merchant != null) {
+        draftSlice.value = draftSlice.value.copyWith(brand: null);
         nameCtrl.text = bill.merchant!;
       }
       amountCtrl.text = _amountText(bill.amount!);
@@ -215,6 +221,7 @@ class AddSubsSheet extends HookConsumerWidget {
         await setBillingCurrency(
           billCurrency == settings?.currency ? null : billCurrency,
         );
+        if (!context.mounted) return;
       }
       final billDate = bill.date;
       if (billDate != null) {
@@ -263,6 +270,7 @@ class AddSubsSheet extends HookConsumerWidget {
         },
       );
 
+      if (!context.mounted) return;
       if (result != null) {
         draftSlice.value = draftSlice.value.copyWith(color: result.toARGB32());
       }
@@ -280,7 +288,9 @@ class AddSubsSheet extends HookConsumerWidget {
       }
 
       void submit() {
+        if (isSubmitting.value) return;
         if (formKey.currentState!.validate()) {
+          isSubmitting.value = true;
           final amount = double.parse(amountCtrl.text.replaceAll(',', '.'));
           final note = noteCtrl.text.trim();
           ref
@@ -332,12 +342,12 @@ class AddSubsSheet extends HookConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(
                 children: [
-                  SizedBox(
-                    width: 72,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 56),
                     child: TextButton(
                       onPressed: () => Navigator.pop(context),
                       style: TextButton.styleFrom(
-                        foregroundColor: theme.colorScheme.primary,
+                        foregroundColor: theme.colorScheme.onSurfaceVariant,
                       ),
                       child: Text('dialogs.cancel'.tr()),
                     ),
@@ -346,19 +356,24 @@ class AddSubsSheet extends HookConsumerWidget {
                     child: Text(
                       'dialogs.new_sub_title'.tr(),
                       textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-                  SizedBox(
-                    width: 72,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 56),
                     child: TextButton(
                       onPressed: submit,
                       style: TextButton.styleFrom(
-                        foregroundColor: theme.colorScheme.onSurfaceVariant,
+                        foregroundColor: theme.colorScheme.primary,
                       ),
-                      child: Text('dialogs.save_btn'.tr()),
+                      child: Text(
+                        'dialogs.save_btn'.tr(),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ),
                   ),
                 ],
@@ -375,133 +390,158 @@ class AddSubsSheet extends HookConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // Search bar
-                      RawAutocomplete<Brand>(
-                        textEditingController: searchCtrl,
-                        focusNode: brandFocusNode,
-                        displayStringForOption: (option) => option.text,
-                        optionsBuilder: (textEditingValue) {
-                          if (textEditingValue.text.trim().isEmpty) {
-                            return const Iterable<Brand>.empty();
-                          }
-                          final query = textEditingValue.text;
-                          return allBrands.where(
-                            (option) => option.matchesQuery(query),
-                          );
-                        },
-                        onSelected: selectBrand,
-                        fieldViewBuilder:
-                            (
-                              context,
-                              textEditingController,
-                              focusNode,
-                              onFieldSubmitted,
-                            ) {
-                              return TextField(
-                                controller: textEditingController,
-                                focusNode: focusNode,
-                                decoration: InputDecoration(
-                                  hintText: 'dialogs.search_placeholder'.tr(
-                                    args: ['${allBrands.length}'],
-                                  ),
-                                  isDense: true,
-                                  filled: true,
-                                  fillColor:
-                                      theme.colorScheme.surfaceContainerHigh,
-                                  prefixIcon: draftSlice.value.brand != null
-                                      ? Padding(
-                                          padding: const EdgeInsets.all(8),
-                                          child: BrandLogo(
-                                            brand: draftSlice.value.brand,
-                                            size: 30,
+                      LayoutBuilder(
+                        builder: (context, constraints) =>
+                            RawAutocomplete<Brand>(
+                              textEditingController: searchCtrl,
+                              focusNode: brandFocusNode,
+                              displayStringForOption: (option) => option.text,
+                              optionsBuilder: (textEditingValue) {
+                                if (textEditingValue.text.trim().isEmpty) {
+                                  return const Iterable<Brand>.empty();
+                                }
+                                final query = textEditingValue.text;
+                                return allBrands
+                                    .where(
+                                      (option) => option.matchesQuery(query),
+                                    )
+                                    .take(30)
+                                    .toList();
+                              },
+                              onSelected: selectBrand,
+                              fieldViewBuilder:
+                                  (
+                                    context,
+                                    textEditingController,
+                                    focusNode,
+                                    onFieldSubmitted,
+                                  ) {
+                                    return TextField(
+                                      controller: textEditingController,
+                                      focusNode: focusNode,
+                                      decoration: InputDecoration(
+                                        hintText: 'dialogs.search_placeholder'
+                                            .tr(args: ['${allBrands.length}']),
+                                        isDense: true,
+                                        filled: true,
+                                        fillColor: theme
+                                            .colorScheme
+                                            .surfaceContainerHigh,
+                                        prefixIcon:
+                                            draftSlice.value.brand != null
+                                            ? Padding(
+                                                padding: const EdgeInsets.all(
+                                                  8,
+                                                ),
+                                                child: BrandLogo(
+                                                  brand: draftSlice.value.brand,
+                                                  size: 30,
+                                                ),
+                                              )
+                                            : const Icon(Icons.search_rounded),
+                                        suffixIcon:
+                                            draftSlice.value.brand != null
+                                            ? Icon(
+                                                Icons.check_circle_rounded,
+                                                color:
+                                                    theme.colorScheme.primary,
+                                              )
+                                            : null,
+                                        border: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
                                           ),
-                                        )
-                                      : const Icon(Icons.search_rounded),
-                                  suffixIcon: draftSlice.value.brand != null
-                                      ? Icon(
-                                          Icons.check_circle_rounded,
-                                          color: theme.colorScheme.primary,
-                                        )
-                                      : null,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: BorderSide(
-                                      color: theme.colorScheme.primary
-                                          .withValues(alpha: 0.5),
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                ),
-                                textInputAction: TextInputAction.search,
-                                onChanged: (value) {
-                                  if (draftSlice.value.brand != null &&
-                                      draftSlice.value.brand!.text != value) {
-                                    draftSlice.value = draftSlice.value
-                                        .copyWith(brand: null);
-                                  }
-                                },
-                                onSubmitted: (_) => onFieldSubmitted(),
-                              );
-                            },
-                        optionsViewBuilder: (context, onSelected, options) {
-                          return Align(
-                            alignment: Alignment.topLeft,
-                            child: Material(
-                              borderRadius: BorderRadius.circular(12),
-                              clipBehavior: Clip.hardEdge,
-                              elevation: 6,
-                              child: SizedBox(
-                                width: 360,
-                                child: ListView.separated(
-                                  padding: EdgeInsets.zero,
-                                  shrinkWrap: true,
-                                  itemCount: options.length,
-                                  separatorBuilder: (_, _) =>
-                                      const Divider(height: 0),
-                                  itemBuilder: (context, index) {
-                                    final option = options.elementAt(index);
-                                    return ListTile(
-                                      leading: BrandLogo(
-                                        brand: option,
-                                        size: 40,
+                                          borderSide: BorderSide.none,
+                                        ),
+                                        enabledBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          borderSide: BorderSide.none,
+                                        ),
+                                        focusedBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          borderSide: BorderSide(
+                                            color: theme.colorScheme.primary
+                                                .withValues(alpha: 0.5),
+                                            width: 1.5,
+                                          ),
+                                        ),
                                       ),
-                                      title: Text(option.text),
-                                      subtitle:
-                                          option.category != null ||
-                                              option.country != null
-                                          ? Text(
-                                              [
-                                                if (option.category != null)
-                                                  localizedCategoryLabel(
-                                                    option.category!,
-                                                  ),
-                                                if (option.defaultCurrency !=
-                                                    null)
-                                                  option.defaultCurrency!,
-                                                if (option.country != null)
-                                                  option.country!,
-                                              ].join(' • '),
-                                            )
-                                          : null,
-                                      trailing: const Icon(
-                                        Icons.north_east,
-                                        size: 18,
-                                      ),
-                                      onTap: () => onSelected(option),
+                                      textInputAction: TextInputAction.search,
+                                      onChanged: (value) {
+                                        if (draftSlice.value.brand != null &&
+                                            draftSlice.value.brand!.text !=
+                                                value) {
+                                          draftSlice.value = draftSlice.value
+                                              .copyWith(brand: null);
+                                        }
+                                      },
+                                      onSubmitted: (_) => onFieldSubmitted(),
                                     );
                                   },
-                                ),
-                              ),
+                              optionsViewBuilder: (context, onSelected, options) {
+                                final list = options.toList(growable: false);
+                                return Align(
+                                  alignment: Alignment.topLeft,
+                                  child: Material(
+                                    borderRadius: BorderRadius.circular(12),
+                                    clipBehavior: Clip.hardEdge,
+                                    elevation: 6,
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: constraints.maxWidth,
+                                        maxHeight: 260,
+                                      ),
+                                      child: ListView.separated(
+                                        padding: EdgeInsets.zero,
+                                        shrinkWrap: true,
+                                        itemCount: list.length,
+                                        separatorBuilder: (_, _) =>
+                                            const Divider(height: 0),
+                                        itemBuilder: (context, index) {
+                                          final option = list[index];
+                                          return ListTile(
+                                            leading: BrandLogo(
+                                              brand: option,
+                                              size: 40,
+                                            ),
+                                            title: Text(option.text),
+                                            subtitle:
+                                                option.category != null ||
+                                                    option.country != null
+                                                ? Text(
+                                                    [
+                                                      if (option.category !=
+                                                          null)
+                                                        localizedCategoryLabel(
+                                                          option.category!,
+                                                        ),
+                                                      if (option
+                                                              .defaultCurrency !=
+                                                          null)
+                                                        option.defaultCurrency!,
+                                                      if (option.country !=
+                                                          null)
+                                                        option.country!,
+                                                    ].join(' • '),
+                                                  )
+                                                : null,
+                                            trailing: const Icon(
+                                              Icons.north_east,
+                                              size: 18,
+                                            ),
+                                            onTap: () => onSelected(option),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
-                          );
-                        },
                       ),
                       const SizedBox(height: 16),
                       // Ecosystem preset tabs
@@ -708,51 +748,68 @@ class AddSubsSheet extends HookConsumerWidget {
                                 ),
                               if (settings != null &&
                                   billingCurrency != previewCurrency)
-                                LiveConversionBanner(
-                                  amountText: amountCtrl.text,
-                                  billingCurrency: billingCurrency,
-                                  previewCurrency: previewCurrency,
-                                  settings: settings,
-                                  isRefreshing: rateSync.isRefreshing,
-                                  onCyclePreviewCurrency: () {
-                                    previewCurrencyState.value =
-                                        nextPreviewCurrency(
-                                          current: previewCurrency,
-                                          billingCurrency: billingCurrency,
-                                          settings: settings,
-                                        );
-                                  },
-                                  onRefreshRates: () => ref
-                                      .read(exchangeRateSyncProvider.notifier)
-                                      .refresh(force: true),
-                                  onEditRate: () async {
-                                    final targetForEdit =
-                                        billingCurrency == settings.currency
-                                        ? previewCurrency
-                                        : billingCurrency;
-                                    final edit = await showExchangeRateDialog(
-                                      context,
-                                      from: targetForEdit,
-                                      main: settings.currency,
-                                      current: settings.rateFor(targetForEdit),
-                                    );
-                                    if (edit is RateSet) {
-                                      ref
-                                          .read(
-                                            settingsControllerProvider.notifier,
-                                          )
-                                          .setExchangeRate(
-                                            targetForEdit,
-                                            edit.rate,
-                                          );
-                                    } else if (edit is RateRemoved) {
-                                      ref
-                                          .read(
-                                            settingsControllerProvider.notifier,
-                                          )
-                                          .setExchangeRate(targetForEdit, null);
-                                    }
-                                  },
+                                ValueListenableBuilder<TextEditingValue>(
+                                  valueListenable: amountCtrl,
+                                  builder: (_, value, _) =>
+                                      LiveConversionBanner(
+                                        amountText: value.text,
+                                        billingCurrency: billingCurrency,
+                                        previewCurrency: previewCurrency,
+                                        settings: settings,
+                                        isRefreshing: rateSync.isRefreshing,
+                                        onCyclePreviewCurrency: () {
+                                          previewCurrencyState.value =
+                                              nextPreviewCurrency(
+                                                current: previewCurrency,
+                                                billingCurrency:
+                                                    billingCurrency,
+                                                settings: settings,
+                                              );
+                                        },
+                                        onRefreshRates: () => ref
+                                            .read(
+                                              exchangeRateSyncProvider.notifier,
+                                            )
+                                            .refresh(force: true),
+                                        onEditRate: () async {
+                                          final targetForEdit =
+                                              billingCurrency ==
+                                                  settings.currency
+                                              ? previewCurrency
+                                              : billingCurrency;
+                                          final edit =
+                                              await showExchangeRateDialog(
+                                                context,
+                                                from: targetForEdit,
+                                                main: settings.currency,
+                                                current: settings.rateFor(
+                                                  targetForEdit,
+                                                ),
+                                              );
+                                          if (!context.mounted) return;
+                                          if (edit is RateSet) {
+                                            ref
+                                                .read(
+                                                  settingsControllerProvider
+                                                      .notifier,
+                                                )
+                                                .setExchangeRate(
+                                                  targetForEdit,
+                                                  edit.rate,
+                                                );
+                                          } else if (edit is RateRemoved) {
+                                            ref
+                                                .read(
+                                                  settingsControllerProvider
+                                                      .notifier,
+                                                )
+                                                .setExchangeRate(
+                                                  targetForEdit,
+                                                  null,
+                                                );
+                                          }
+                                        },
+                                      ),
                                 ),
                               Divider(
                                 height: 0,
@@ -847,6 +904,7 @@ class AddSubsSheet extends HookConsumerWidget {
                                     firstDate: DateTime(2020),
                                     lastDate: DateTime(2100),
                                   );
+                                  if (!context.mounted) return;
                                   if (pickedDate != null) {
                                     draftSlice.value = draftSlice.value
                                         .copyWith(startDate: pickedDate);
@@ -951,6 +1009,7 @@ class AddSubsSheet extends HookConsumerWidget {
                                       firstDate: DateTime(2020),
                                       lastDate: DateTime(2100),
                                     );
+                                    if (!context.mounted) return;
                                     if (pickedDate != null) {
                                       draftSlice.value = draftSlice.value
                                           .copyWith(trialEndDate: pickedDate);
@@ -1347,11 +1406,6 @@ class _PopularBrandCard extends StatelessWidget {
                 brand.text,
                 style: theme.textTheme.labelSmall?.copyWith(
                   fontWeight: FontWeight.w500,
-                  // Windows otherwise draws Latin-only names in Segoe UI and
-                  // names with CJK glyphs entirely in Microsoft YaHei.
-                  fontFamily: defaultTargetPlatform == TargetPlatform.windows
-                      ? 'Microsoft YaHei UI'
-                      : null,
                 ),
                 textAlign: TextAlign.center,
                 maxLines: 1,
@@ -1414,13 +1468,19 @@ class _IntervalDropdown extends StatelessWidget {
     return DropdownButtonHideUnderline(
       child: DropdownButton<int>(
         isExpanded: true,
+        menuMaxHeight: 320,
+        borderRadius: BorderRadius.circular(12),
         value: interval.clamp(1, SubSlice.maxInterval),
         style: Theme.of(context).textTheme.bodyMedium,
         items: List.generate(SubSlice.maxInterval, (i) {
           final n = i + 1;
           return DropdownMenuItem(
             value: n,
-            child: Text(cycleLabelFor(frequency, n)),
+            child: Text(
+              cycleLabelFor(frequency, n),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           );
         }),
         onChanged: (n) {

@@ -5,7 +5,7 @@ permissions:
 
 on:
   pull_request:
-    branches: [ "main", "Dev"]
+    branches: [ "main", "Dev" ]
 
   push:
     branches: [ "main", "Dev" ]
@@ -16,12 +16,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version-file: .flutter-version
+          cache: true
       - run: flutter --version
 
       - name: Install dependencies
@@ -30,8 +31,5 @@ jobs:
       - name: Run Build Runner
         run: dart run build_runner build --delete-conflicting-outputs
 
-      # - name: Run tests
-      #   run: flutter test
-
-      - name: Run Flutter Analyze
-        run: flutter analyze --no-pub --fatal-infos --fatal-warnings
+      - name: Run Automated QA Gate (Anti-Pattern Scan, Analyze, Tests)
+        run: dart run tool/qa_check.dart

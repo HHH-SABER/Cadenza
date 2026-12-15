@@ -28,6 +28,7 @@ import '../widgets/color_scheme_picker.dart';
 import '../widgets/display_currency_sheet.dart';
 import '../widgets/exchange_rate_dialog.dart';
 import '../widgets/rate_lookup_sheet.dart';
+import '../widgets/update_dialog.dart';
 import '../widgets/webdav_sync_sheet.dart';
 
 class SettingsScreen extends HookConsumerWidget {
@@ -54,14 +55,17 @@ class SettingsScreen extends HookConsumerWidget {
   ) {
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          16,
-          16,
-          16 + MediaQuery.paddingOf(context).bottom,
-        ),
-        children: [
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              96 + MediaQuery.paddingOf(context).bottom,
+            ),
+            children: [
           Text(
             'settings.title',
             style: Theme.of(
@@ -181,6 +185,11 @@ class SettingsScreen extends HookConsumerWidget {
             children: [
               const _VersionTile(),
               _SettingsTile(
+                title: 'update.check_title'.tr(),
+                subtitle: 'update.check_subtitle'.tr(),
+                onTap: () => showUpdateCheckDialog(context),
+              ),
+              _SettingsTile(
                 title: appName,
                 subtitle: 'Cadenza',
                 onTap: null,
@@ -197,6 +206,8 @@ class SettingsScreen extends HookConsumerWidget {
               ],
             ),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -984,7 +995,7 @@ class _ThemeOption extends StatelessWidget {
       leading: isSelected
           ? Icon(
               Icons.radio_button_checked,
-              color: Theme.of(context).primaryColor,
+              color: Theme.of(context).colorScheme.primary,
             )
           : const Icon(Icons.radio_button_unchecked),
       onTap: onTap,
@@ -1010,7 +1021,7 @@ class _CurrencyOption extends StatelessWidget {
       leading: isSelected
           ? Icon(
               Icons.radio_button_checked,
-              color: Theme.of(context).primaryColor,
+              color: Theme.of(context).colorScheme.primary,
             )
           : const Icon(Icons.radio_button_unchecked),
       onTap: onTap,
@@ -1102,7 +1113,7 @@ class LanguageOption extends StatelessWidget {
       leading: isSelected
           ? Icon(
               Icons.radio_button_checked,
-              color: Theme.of(context).primaryColor,
+              color: Theme.of(context).colorScheme.primary,
             )
           : const Icon(Icons.radio_button_unchecked),
       onTap: onTap,

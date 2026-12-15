@@ -130,6 +130,15 @@ Future<List<String>> recoverSupportFiles({
   if (!root.existsSync()) return const [];
 
   final present = supportFilesOf(currentRoot).keys.toSet();
+  final coreFiles = <String>{
+    ...looseSupportFiles,
+    p.join(databaseFolder, 'subs.db'),
+    p.join(databaseFolder, 'settings.db'),
+    p.join(databaseFolder, 'transactions.db'),
+    p.join(databaseFolder, 'brands.db'),
+  };
+  if (present.containsAll(coreFiles)) return const [];
+
   final candidates = <RecoveryCopy>[];
   final bases = [root, ..._directoriesIn(root)];
   final orphans = [

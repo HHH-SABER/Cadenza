@@ -20,6 +20,14 @@ class SubLeadingIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (brand != null) return BrandLogo(brand: brand, size: size);
+    final trimmed = name.trim();
+    final initial = trimmed.isEmpty
+        ? '?'
+        : String.fromCharCode(trimmed.runes.first).toUpperCase();
+    final foregroundColor =
+        ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+        ? Colors.white
+        : Colors.black87;
     return Container(
       width: size,
       height: size,
@@ -29,9 +37,9 @@ class SubLeadingIcon extends StatelessWidget {
       ),
       child: Center(
         child: Text(
-          name[0].toUpperCase(),
+          initial,
           style: TextStyle(
-            color: Colors.white,
+            color: foregroundColor,
             fontSize: size * 0.5,
             fontWeight: FontWeight.bold,
           ),

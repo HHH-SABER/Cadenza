@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0+82] - 2026-12-14
+
+* **Feat (In-app updates):** Added GitHub Releases update check in Settings → About, Sidebar → About, and post-startup silent check (with "Skip this version"). Setup and MSI installers automatically download with live progress, verify file integrity, and launch the update; portable single-file `.exe` builds detect their distribution marker and guide users to GitHub Releases without auto-downloading.
+* **Feat (Currency picker):** Replaced the narrow `DropdownButton` with a Material 3 `MenuAnchor` three-column aligned panel (`symbol | code | zhName`), disabled global `alignedDropdown`, and unified the Windows font chain (`Microsoft YaHei UI` + `Segoe UI` fallback).
+* **Fix & Perf:** Guarded `/subscription` routing and empty names, fixed Ledger/WebDAV async busy locks and Analytics missing-rate fallback, fixed calendar/settings/transactions bottom bar and FAB overlaps, prevented `EditableText` and `FixedExtentScrollController` leaks, optimized chart repaints and home/form rebuilds, and added an automated `tool/qa_check.dart` + multi-viewport smoke suite.
+
 ## [2.1.2+81] - 2026-12-13
 
 * **Fix (Desktop UI):** Disabled `ReorderableListView`'s overlaid default drag handle and moved the desktop drag handle inline to the right of the price column inside each subscription card, preventing it from overlapping dual-currency prices while keeping long-press reordering on mobile.

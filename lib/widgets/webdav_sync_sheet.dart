@@ -81,23 +81,35 @@ class _WebDavSyncSheetState extends ConsumerState<WebDavSyncSheet> {
       _busy = true;
       _statusText = null;
     });
-    final outcome = await ref
-        .read(webDavSyncServiceProvider)
-        .testConnection(cfg);
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      switch (outcome) {
-        case SyncSuccess():
-          _statusText = 'webdav.test_success'.tr();
-          _statusIsError = false;
-        case SyncFailure(:final message):
-          _statusText = 'webdav.failed'.tr(args: [message]);
+    try {
+      final outcome = await ref
+          .read(webDavSyncServiceProvider)
+          .testConnection(cfg);
+      if (!mounted) return;
+      setState(() {
+        switch (outcome) {
+          case SyncSuccess():
+            _statusText = 'webdav.test_success'.tr();
+            _statusIsError = false;
+          case SyncFailure(:final message):
+            _statusText = 'webdav.failed'.tr(args: [message]);
+            _statusIsError = true;
+          case SyncConflict():
+            break;
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _statusText = 'webdav.failed'.tr(args: ['$e']);
           _statusIsError = true;
-        case SyncConflict():
-          break;
+        });
       }
-    });
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
   }
 
   Future<void> _handleSync(
@@ -111,41 +123,54 @@ class _WebDavSyncSheetState extends ConsumerState<WebDavSyncSheet> {
       _busy = true;
       _statusText = null;
     });
-    final service = ref.read(webDavSyncServiceProvider);
-    final outcome = direction == SyncDirection.upload
-        ? await service.upload(cfg, force: force)
-        : await service.pull(cfg, force: force);
-    if (!mounted) return;
+    var shouldReSync = false;
+    try {
+      final service = ref.read(webDavSyncServiceProvider);
+      final outcome = direction == SyncDirection.upload
+          ? await service.upload(cfg, force: force)
+          : await service.pull(cfg, force: force);
+      if (!mounted) return;
 
-    switch (outcome) {
-      case SyncSuccess(:final syncedAt, :final syncedFiles):
-        await ref
-            .read(webDavConfigControllerProvider.notifier)
-            .markSynced(syncedAt);
-        if (!mounted) return;
+      switch (outcome) {
+        case SyncSuccess(:final syncedAt, :final syncedFiles):
+          await ref
+              .read(webDavConfigControllerProvider.notifier)
+              .markSynced(syncedAt);
+          if (!mounted) return;
+          setState(() {
+            _statusText = direction == SyncDirection.upload
+                ? 'webdav.upload_success'.tr(args: ['${syncedFiles.length}'])
+                : 'webdav.pull_success'.tr(args: ['${syncedFiles.length}']);
+            _statusIsError = false;
+          });
+        case SyncConflict(:final remoteUpdatedAt, :final localTimestamp):
+          if (mounted) setState(() => _busy = false);
+          final confirmed = await _confirmConflict(
+            direction,
+            remoteUpdatedAt,
+            localTimestamp,
+          );
+          shouldReSync = confirmed && mounted;
+        case SyncFailure(:final message):
+          setState(() {
+            _statusText = 'webdav.failed'.tr(args: [message]);
+            _statusIsError = true;
+          });
+      }
+    } catch (e) {
+      if (mounted) {
         setState(() {
-          _busy = false;
-          _statusText = direction == SyncDirection.upload
-              ? 'webdav.upload_success'.tr(args: ['${syncedFiles.length}'])
-              : 'webdav.pull_success'.tr(args: ['${syncedFiles.length}']);
-          _statusIsError = false;
-        });
-      case SyncConflict(:final remoteUpdatedAt, :final localTimestamp):
-        setState(() => _busy = false);
-        final confirmed = await _confirmConflict(
-          direction,
-          remoteUpdatedAt,
-          localTimestamp,
-        );
-        if (confirmed && mounted) {
-          await _handleSync(direction, lastSyncAt, force: true);
-        }
-      case SyncFailure(:final message):
-        setState(() {
-          _busy = false;
-          _statusText = 'webdav.failed'.tr(args: [message]);
+          _statusText = 'webdav.failed'.tr(args: ['$e']);
           _statusIsError = true;
         });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+    if (shouldReSync && mounted) {
+      await _handleSync(direction, lastSyncAt, force: true);
     }
   }
 

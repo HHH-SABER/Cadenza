@@ -622,5 +622,23 @@
 			"gift": "Gift",
 			"other": "Other"
 		}
+	},
+	"update": {
+		"check_title": "Check for updates",
+		"check_subtitle": "Check GitHub for the latest release",
+		"checking": "Checking for updates…",
+		"up_to_date": "You're up to date",
+		"current_version": "Current version: {}",
+		"version_change": "Version {} → {}",
+		"package_size": "Package size: {}",
+		"single_exe_notice": "You're running the single-file portable build, which does not support automatic in-app updates. Please download the latest single-file release from GitHub.",
+		"download_progress": "Downloading update… {}",
+		"download_and_install": "Download & install",
+		"download_on_github": "Download on GitHub",
+		"open_github": "Open GitHub",
+		"later": "Later",
+		"skip_version": "Skip this version",
+		"retry": "Retry",
+		"check_failed": "Update check failed"
 	}
 }

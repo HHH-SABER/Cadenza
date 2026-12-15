@@ -267,7 +267,7 @@ class ShareCard extends StatelessWidget {
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(
         size: size,
-        textScaler: TextScaler.noScaling,
+        textScaler: TextScaler.noScaling, // qa-ignore: A11Y_TEXT_SCALER_LOCK (fixed 1080x1920 share image)
         disableAnimations: true,
       ),
       child: SizedBox.fromSize(

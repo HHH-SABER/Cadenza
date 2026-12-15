@@ -258,7 +258,7 @@ class SubsController extends _$SubsController {
     final insertIndex = newIndex > oldIndex ? newIndex - 1 : newIndex;
     final item = list.removeAt(oldIndex);
     list.insert(insertIndex, item);
-    _set(list);
+    _set(list, reschedule: false);
   }
 
   /// Reorders the subscriptions shown in a partial list ([visibleIds], in
@@ -278,21 +278,23 @@ class SubsController extends _$SubsController {
     for (final (i, p) in positions.indexed) {
       list[p] = items[i];
     }
-    _set(list);
+    _set(list, reschedule: false);
   }
 
   void sortSlices(int Function(SubSlice, SubSlice) compare) {
-    _set(List<SubSlice>.from(state.value ?? [])..sort(compare));
+    _set(List<SubSlice>.from(state.value ?? [])..sort(compare), reschedule: false);
   }
 
   void clear() => _set(const []);
 
-  void _set(List<SubSlice> subs) {
+  void _set(List<SubSlice> subs, {bool reschedule = true}) {
     // Stored data failed to decode: nothing is persisted in this state, so an
     // edit would only hide the error and vanish on restart.
     if (state.hasError) return;
     state = AsyncValue.data(subs);
-    unawaited(_afterChange(subs));
+    if (reschedule) {
+      unawaited(_afterChange(subs));
+    }
   }
 
   Future<void> _afterChange(List<SubSlice> subs) async {

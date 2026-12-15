@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -17,6 +18,7 @@ class CadenzaAppBar extends StatelessWidget implements PreferredSizeWidget {
       backgroundColor: Theme.of(context).colorScheme.surface,
       leading: rootScaffoldKey.currentState?.hasDrawer ?? false
           ? IconButton(
+              tooltip: 'menu.main_menu'.tr(),
               icon: const Icon(CupertinoIcons.bars),
               onPressed: () {
                 rootScaffoldKey.currentState?.openDrawer();

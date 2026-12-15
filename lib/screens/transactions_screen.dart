@@ -21,13 +21,18 @@ class TransactionsScreen extends HookConsumerWidget {
     final txAsync = ref.watch(transactionsControllerProvider);
     final settings = ref.watch(settingsControllerProvider.select((s) => s.value));
     final mainCurrency = settings?.currency;
-    final currencySymbol = mainCurrency?.symbol ?? '';
+    final currencySymbol = mainCurrency?.displaySymbol ?? '';
     final selectedMonth = useState(
       DateTime(DateTime.now().year, DateTime.now().month),
     );
     final filter = useState(_TxFilter.all);
+    final localeStr = context.locale.toString();
+    final rowDateFmt = useMemoized(
+      () => DateFormat.MMMd(localeStr),
+      [localeStr],
+    );
 
-    final bottomClearance = 96 + MediaQuery.paddingOf(context).bottom;
+    final bottomClearance = 164 + MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
       appBar: const CadenzaAppBar(),
@@ -45,17 +50,20 @@ class TransactionsScreen extends HookConsumerWidget {
         data: (items) {
           final monthStart = selectedMonth.value;
           final monthEnd = DateTime(monthStart.year, monthStart.month + 1);
-          final summary = summarizeTransactions(
-            items,
-            start: monthStart,
-            endExclusive: monthEnd,
-            // Historical rows keep the rate of their charge date.
-            amountOf: settings == null
-                ? null
-                : (tx) => tx.amountInMain(
-                    settings.currency,
-                    convertBase: settings.rateBetween,
-                  ),
+          final summary = useMemoized(
+            () => summarizeTransactions(
+              items,
+              start: monthStart,
+              endExclusive: monthEnd,
+              // Historical rows keep the rate of their charge date.
+              amountOf: settings == null
+                  ? null
+                  : (tx) => tx.amountInMain(
+                      settings.currency,
+                      convertBase: settings.rateBetween,
+                    ),
+            ),
+            [items, monthStart, monthEnd, settings],
           );
           final visible = [
             for (final item in items)
@@ -71,9 +79,12 @@ class TransactionsScreen extends HookConsumerWidget {
 
           return SafeArea(
             bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Column(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 880),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _MonthHeader(
@@ -133,6 +144,7 @@ class TransactionsScreen extends HookConsumerWidget {
                               currency:
                                   visible[index].currency?.displaySymbol ??
                                   currencySymbol,
+                              dateFormat: rowDateFmt,
                               onTap: () => showTransactionFormSheet(
                                 context,
                                 existing: visible[index],
@@ -144,6 +156,8 @@ class TransactionsScreen extends HookConsumerWidget {
                   ),
                 ],
               ),
+            ),
+          ),
             ),
           );
         },
@@ -213,14 +227,22 @@ class _MonthHeader extends StatelessWidget {
             ),
           ),
         ),
-        IconButton(onPressed: onPrev, icon: const Icon(Icons.chevron_left)),
+        IconButton(
+          tooltip: MaterialLocalizations.of(context).previousPageTooltip,
+          onPressed: onPrev,
+          icon: const Icon(Icons.chevron_left),
+        ),
         Text(
           monthLabel,
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w600,
           ),
         ),
-        IconButton(onPressed: onNext, icon: const Icon(Icons.chevron_right)),
+        IconButton(
+          tooltip: MaterialLocalizations.of(context).nextPageTooltip,
+          onPressed: onNext,
+          icon: const Icon(Icons.chevron_right),
+        ),
       ],
     );
   }
@@ -327,12 +349,14 @@ class _TransactionRow extends StatelessWidget {
   const _TransactionRow({
     required this.tx,
     required this.currency,
+    required this.dateFormat,
     required this.onTap,
     required this.onDelete,
   });
 
   final DailyTransaction tx;
   final String currency;
+  final DateFormat dateFormat;
   final VoidCallback onTap;
   final VoidCallback onDelete;
 
@@ -343,7 +367,7 @@ class _TransactionRow extends StatelessWidget {
     final isExpense = tx.type == TransactionType.expense;
     final amountPrefix = isExpense ? '-' : '+';
     final amountColor = isExpense ? kCoralAccent : cs.tertiary;
-    final dateStr = DateFormat.MMMd(context.locale.toString()).format(tx.date);
+    final dateStr = dateFormat.format(tx.date);
     final subtitleText = tx.note.isEmpty ? dateStr : '$dateStr · ${tx.note}';
 
     return Padding(
@@ -366,6 +390,8 @@ class _TransactionRow extends StatelessWidget {
           ),
           title: Text(
             transactionCategoryLabel(tx.category),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodyLarge?.copyWith(
               fontWeight: FontWeight.w600,
             ),
@@ -386,6 +412,7 @@ class _TransactionRow extends StatelessWidget {
                 ),
               ),
               IconButton(
+                tooltip: 'home.delete'.tr(),
                 icon: Icon(
                   Icons.delete_outline,
                   size: 18,
