@@ -9,6 +9,7 @@ import '../models/installment_plan.dart';
 import '../providers/installments_controller.dart';
 import '../providers/settings_controller.dart';
 import '../utils/installment_notification_plan.dart';
+import 'cadenza_date_picker.dart';
 
 String _formatMoney(double value, String symbol) =>
     '$symbol${value.toStringAsFixed(2)}';
@@ -24,6 +25,43 @@ String _formatDate(DateTime date, String localeTag) {
     final day = date.day.toString().padLeft(2, '0');
     return '${date.year.toString().padLeft(4, '0')}-$month-$day';
   }
+}
+
+String _formatMonthDay(DateTime date) {
+  final month = date.month.toString().padLeft(2, '0');
+  final day = date.day.toString().padLeft(2, '0');
+  return '$month.$day';
+}
+
+String? _billingCycleText(
+  InstallmentPlan plan,
+  InstallmentSchedule schedule,
+) {
+  final cycle = billingCycleForSchedule(plan, schedule);
+  if (cycle == null) return null;
+  return '${_formatMonthDay(cycle.start)}–${_formatMonthDay(cycle.end)}';
+}
+
+String _feeFreePeriodsLabel(int periods) {
+  final label = 'installments.fee_free_periods_label'.tr();
+  if (label.contains('N')) {
+    return label.replaceAll('N', '$periods');
+  }
+  return '$label · $periods';
+}
+
+double? _parseAmount(String raw) {
+  final normalized = raw.trim().replaceAll(',', '.');
+  if (normalized.isEmpty) return null;
+  final parsed = double.tryParse(normalized);
+  if (parsed == null || !parsed.isFinite) return null;
+  return parsed;
+}
+
+int _clampDay(int day) {
+  if (day < 1) return 1;
+  if (day > 31) return 31;
+  return day;
 }
 
 Future<void> showInstallmentDetailSheet(BuildContext context, String planId) {
@@ -69,6 +107,87 @@ class InstallmentDetailSheet extends ConsumerWidget {
       await notifier.undoPeriodPaid(planId, scheduleId);
       messenger.showSnackBar(
         SnackBar(content: Text('installments.undone_toast'.tr())),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _partialPay(
+    BuildContext context,
+    WidgetRef ref,
+    String planId,
+    InstallmentSchedule schedule,
+    String symbol,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final notifier = ref.read(installmentsControllerProvider.notifier);
+    final amount = await showDialog<double>(
+      context: context,
+      builder: (_) => _PartialPayDialog(
+        symbol: symbol,
+        remainingAmount: schedule.remainingAmount,
+      ),
+    );
+    if (amount == null) return;
+    try {
+      await notifier.recordPartialPayment(planId, schedule.id, amount: amount);
+      messenger.showSnackBar(
+        SnackBar(content: Text('installments.partial_paid_toast'.tr())),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _editPlan(
+    BuildContext context,
+    WidgetRef ref,
+    InstallmentPlan plan,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final notifier = ref.read(installmentsControllerProvider.notifier);
+    final result = await showDialog<_EditPlanResult>(
+      context: context,
+      builder: (_) => _EditPlanDialog(plan: plan),
+    );
+    if (result == null) return;
+    final billingDay = result.billingDay;
+    try {
+      await notifier.updatePlanDetails(
+        plan.id,
+        title: result.title,
+        billingDay: billingDay,
+        clearBillingDay: billingDay == null,
+        repaymentDay: result.repaymentDay,
+        note: result.note,
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _editPeriod(
+    BuildContext context,
+    WidgetRef ref,
+    String planId,
+    InstallmentSchedule schedule,
+    String symbol,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final notifier = ref.read(installmentsControllerProvider.notifier);
+    final result = await showDialog<_EditPeriodResult>(
+      context: context,
+      builder: (_) => _EditPeriodDialog(symbol: symbol, schedule: schedule),
+    );
+    if (result == null) return;
+    try {
+      await notifier.updateScheduleEntry(
+        planId,
+        schedule.id,
+        principalAmount: result.principalAmount,
+        feeAmount: result.feeAmount,
+        dueDate: result.dueDate,
       );
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('$e')));
@@ -217,6 +336,11 @@ class InstallmentDetailSheet extends ConsumerWidget {
     final principalText = _formatMoney(item.remainingPrincipal, symbol);
     final feeText = _formatMoney(item.remainingFee, symbol);
     final remainingText = _formatMoney(item.remainingTotal, symbol);
+    final billingDay = plan.billingDay;
+    final nextSchedule = item.nextPendingSchedule;
+    final nextBillingCycleText = nextSchedule == null
+        ? null
+        : _billingCycleText(plan, nextSchedule);
 
     return Center(
       heightFactor: 1,
@@ -231,6 +355,9 @@ class InstallmentDetailSheet extends ConsumerWidget {
               _SheetHeader(
                 providerLabel: providerLabel,
                 providerColor: providerColor,
+                onEditPlan: () {
+                  unawaited(_editPlan(context, ref, plan));
+                },
               ),
               const SizedBox(height: 12),
               Container(
@@ -308,25 +435,59 @@ class InstallmentDetailSheet extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: plan.totalFee > 0
-                          ? _Pill(
-                              label: 'installments.estimated_apr'.tr(
-                                args: [apr.toStringAsFixed(1)],
-                              ),
-                              background: cs.primaryContainer.withValues(
-                                alpha: 0.6,
-                              ),
-                              foreground: cs.onPrimaryContainer,
-                            )
-                          : _Pill(
-                              label: 'installments.interest_free_badge'.tr(),
-                              background: cs.tertiaryContainer.withValues(
-                                alpha: 0.7,
-                              ),
-                              foreground: cs.onTertiaryContainer,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (plan.totalFee > 0)
+                          _Pill(
+                            label: 'installments.estimated_apr'.tr(
+                              args: [apr.toStringAsFixed(1)],
                             ),
+                            background: cs.primaryContainer.withValues(
+                              alpha: 0.6,
+                            ),
+                            foreground: cs.onPrimaryContainer,
+                          )
+                        else
+                          _Pill(
+                            label: 'installments.interest_free_badge'.tr(),
+                            background: cs.tertiaryContainer.withValues(
+                              alpha: 0.7,
+                            ),
+                            foreground: cs.onTertiaryContainer,
+                          ),
+                        if (billingDay != null) ...[
+                          _Pill(
+                            label: 'installments.billing_day_value'.tr(
+                              args: ['$billingDay'],
+                            ),
+                            background: cs.secondaryContainer.withValues(
+                              alpha: 0.65,
+                            ),
+                            foreground: cs.onSecondaryContainer,
+                          ),
+                          if (nextBillingCycleText != null)
+                            _Pill(
+                              label: 'installments.billing_cycle_label'.tr(
+                                args: [nextBillingCycleText],
+                              ),
+                              background: cs.secondaryContainer.withValues(
+                                alpha: 0.65,
+                              ),
+                              foreground: cs.onSecondaryContainer,
+                            ),
+                        ],
+                        if (plan.feeFreePeriods > 0)
+                          _Pill(
+                            label: _feeFreePeriodsLabel(plan.feeFreePeriods),
+                            background: cs.tertiaryContainer.withValues(
+                              alpha: 0.6,
+                            ),
+                            foreground: cs.onTertiaryContainer,
+                          ),
+                      ],
                     ),
                   ],
                 ),
@@ -399,6 +560,12 @@ class InstallmentDetailSheet extends ConsumerWidget {
                         symbol: symbol,
                         dateText: _formatDate(schedule.dueDate, localeTag),
                         today: today,
+                        billingStatus: scheduleBillingStatus(
+                          plan,
+                          schedule,
+                          today,
+                        ),
+                        billingCycleText: _billingCycleText(plan, schedule),
                         onMarkPaid: () {
                           unawaited(
                             _markPaid(
@@ -416,6 +583,28 @@ class InstallmentDetailSheet extends ConsumerWidget {
                               ref,
                               plan.id,
                               schedule.id,
+                            ),
+                          );
+                        },
+                        onPartialPay: () {
+                          unawaited(
+                            _partialPay(
+                              context,
+                              ref,
+                              plan.id,
+                              schedule,
+                              symbol,
+                            ),
+                          );
+                        },
+                        onEditPeriod: () {
+                          unawaited(
+                            _editPeriod(
+                              context,
+                              ref,
+                              plan.id,
+                              schedule,
+                              symbol,
                             ),
                           );
                         },
@@ -456,16 +645,22 @@ class InstallmentDetailSheet extends ConsumerWidget {
 }
 
 class _SheetHeader extends StatelessWidget {
-  const _SheetHeader({this.providerLabel, this.providerColor});
+  const _SheetHeader({
+    this.providerLabel,
+    this.providerColor,
+    this.onEditPlan,
+  });
 
   final String? providerLabel;
   final Color? providerColor;
+  final VoidCallback? onEditPlan;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final label = providerLabel;
     final color = providerColor;
+    final editPlan = onEditPlan;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -489,6 +684,12 @@ class _SheetHeader extends StatelessWidget {
             ],
           ),
         ),
+        if (editPlan != null)
+          IconButton(
+            tooltip: 'installments.edit_plan'.tr(),
+            onPressed: editPlan,
+            icon: const Icon(Icons.edit_outlined),
+          ),
         IconButton(
           tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
           onPressed: () => Navigator.of(context).pop(),
@@ -596,22 +797,74 @@ class _Pill extends StatelessWidget {
   }
 }
 
+class _PartialInfoText extends StatelessWidget {
+  const _PartialInfoText({
+    required this.paidText,
+    required this.remainingText,
+  });
+
+  final String paidText;
+  final String remainingText;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final baseStyle = theme.textTheme.bodySmall?.copyWith(
+      color: cs.onSurfaceVariant,
+    );
+    final info = 'installments.paid_partial_info'.tr(
+      args: [paidText, remainingText],
+    );
+    final highlightIndex = info.lastIndexOf(remainingText);
+    if (highlightIndex < 0) {
+      return Text(info, style: baseStyle);
+    }
+    return Text.rich(
+      TextSpan(
+        style: baseStyle,
+        children: [
+          TextSpan(text: info.substring(0, highlightIndex)),
+          TextSpan(
+            text: remainingText,
+            style: TextStyle(
+              color: cs.primary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          TextSpan(
+            text: info.substring(highlightIndex + remainingText.length),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ScheduleCard extends StatelessWidget {
   const _ScheduleCard({
     required this.schedule,
     required this.symbol,
     required this.dateText,
     required this.today,
+    required this.billingStatus,
+    required this.billingCycleText,
     required this.onMarkPaid,
     required this.onUndoPaid,
+    required this.onPartialPay,
+    required this.onEditPeriod,
   });
 
   final InstallmentSchedule schedule;
   final String symbol;
   final String dateText;
   final DateTime today;
+  final ScheduleBillingStatus? billingStatus;
+  final String? billingCycleText;
   final VoidCallback onMarkPaid;
   final VoidCallback onUndoPaid;
+  final VoidCallback onPartialPay;
+  final VoidCallback onEditPeriod;
 
   @override
   Widget build(BuildContext context) {
@@ -626,6 +879,7 @@ class _ScheduleCard extends StatelessWidget {
         !isOverdue &&
         daysUntilDue >= 0 &&
         daysUntilDue <= 7;
+    final isPartiallyPaid = schedule.isPartiallyPaid;
     final statusTag = switch (schedule.status) {
       InstallmentScheduleStatus.paid => _Pill(
         label: 'installments.status_paid'.tr(),
@@ -653,6 +907,25 @@ class _ScheduleCard extends StatelessWidget {
         foreground: cs.onSurfaceVariant,
       ),
     };
+    final billingTag = switch (billingStatus) {
+      ScheduleBillingStatus.billed => _Pill(
+        label: 'installments.status_billed'.tr(),
+        background: cs.primaryContainer.withValues(alpha: 0.55),
+        foreground: cs.onPrimaryContainer,
+      ),
+      ScheduleBillingStatus.accumulating => _Pill(
+        label: 'installments.status_accumulating'.tr(),
+        background: cs.secondaryContainer.withValues(alpha: 0.8),
+        foreground: cs.onSecondaryContainer,
+      ),
+      ScheduleBillingStatus.unbilled => _Pill(
+        label: 'installments.status_unbilled'.tr(),
+        background: cs.surfaceContainerHighest,
+        foreground: cs.onSurfaceVariant,
+      ),
+      null => null,
+    };
+    final cycleText = billingCycleText;
     final settled = schedule.isPaid || schedule.isWaived;
     return Container(
       padding: const EdgeInsets.all(12),
@@ -684,6 +957,7 @@ class _ScheduleCard extends StatelessWidget {
                 ),
               ),
               statusTag,
+              ?billingTag,
             ],
           ),
           const SizedBox(height: 4),
@@ -693,6 +967,15 @@ class _ScheduleCard extends StatelessWidget {
               color: cs.onSurfaceVariant,
             ),
           ),
+          if (cycleText != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              'installments.billing_cycle_label'.tr(args: [cycleText]),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Text(
             _formatMoney(schedule.totalAmount, symbol),
@@ -712,31 +995,495 @@ class _ScheduleCard extends StatelessWidget {
               color: cs.onSurfaceVariant,
             ),
           ),
+          if (isPartiallyPaid) ...[
+            const SizedBox(height: 2),
+            _PartialInfoText(
+              paidText: _formatMoney(schedule.effectivePaidAmount, symbol),
+              remainingText: _formatMoney(schedule.remainingAmount, symbol),
+            ),
+          ],
           if (schedule.isPending || schedule.isPaid) ...[
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
               child: Wrap(
                 spacing: 8,
-                runSpacing: 8,
+                runSpacing: 4,
                 alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (schedule.isPending)
+                  if (schedule.isPending) ...[
                     FilledButton.tonal(
                       onPressed: onMarkPaid,
-                      child: Text('installments.mark_paid'.tr()),
-                    )
-                  else
+                      child: Text(
+                        isPartiallyPaid
+                            ? 'installments.pay_remaining'.tr()
+                            : 'installments.mark_paid'.tr(),
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: onPartialPay,
+                      child: Text('installments.partial_pay'.tr()),
+                    ),
+                    if (isPartiallyPaid)
+                      TextButton(
+                        onPressed: onUndoPaid,
+                        child: Text('installments.undo_paid'.tr()),
+                      ),
+                  ] else
                     TextButton(
                       onPressed: onUndoPaid,
                       child: Text('installments.undo_paid'.tr()),
                     ),
+                  IconButton(
+                    tooltip: 'installments.edit_period'.tr(),
+                    onPressed: onEditPeriod,
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
                 ],
               ),
             ),
           ],
         ],
       ),
+    );
+  }
+}
+
+class _EditPlanResult {
+  const _EditPlanResult({
+    required this.title,
+    required this.billingDay,
+    required this.repaymentDay,
+    required this.note,
+  });
+
+  final String title;
+  final int? billingDay;
+  final int repaymentDay;
+  final String note;
+}
+
+class _EditPlanDialog extends StatefulWidget {
+  const _EditPlanDialog({required this.plan});
+
+  final InstallmentPlan plan;
+
+  @override
+  State<_EditPlanDialog> createState() => _EditPlanDialogState();
+}
+
+class _EditPlanDialogState extends State<_EditPlanDialog> {
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _noteCtrl;
+  late int _billingDay;
+  late int _repaymentDay;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl = TextEditingController(text: widget.plan.title);
+    _noteCtrl = TextEditingController(text: widget.plan.note);
+    final billingDay = widget.plan.billingDay;
+    _billingDay = billingDay == null ? 0 : _clampDay(billingDay);
+    _repaymentDay = _clampDay(widget.plan.repaymentDay);
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    Navigator.of(context).pop(
+      _EditPlanResult(
+        title: _titleCtrl.text.trim(),
+        billingDay: _billingDay == 0 ? null : _billingDay,
+        repaymentDay: _repaymentDay,
+        note: _noteCtrl.text.trim(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final titleLabel = widget.plan.kind == InstallmentKind.bill
+        ? 'installments.bill_name'.tr()
+        : 'installments.item_name'.tr();
+    return AlertDialog(
+      scrollable: true,
+      title: Text('installments.edit_plan'.tr()),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _titleCtrl,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(
+              labelText: titleLabel,
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(
+            initialValue: _billingDay,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'installments.billing_day_label'.tr(),
+              border: const OutlineInputBorder(),
+            ),
+            items: [
+              DropdownMenuItem<int>(
+                value: 0,
+                child: Text(
+                  'installments.billing_day_none'.tr(),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              for (var day = 1; day <= 31; day++)
+                DropdownMenuItem<int>(
+                  value: day,
+                  child: Text(
+                    'installments.billing_day_value'.tr(args: ['$day']),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                setState(() => _billingDay = value);
+              }
+            },
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(
+            initialValue: _repaymentDay,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'installments.repayment_day'.tr(),
+              border: const OutlineInputBorder(),
+            ),
+            items: [
+              for (var day = 1; day <= 31; day++)
+                DropdownMenuItem<int>(
+                  value: day,
+                  child: Text(
+                    'installments.repayment_day_value'.tr(args: ['$day']),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                setState(() => _repaymentDay = value);
+              }
+            },
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _noteCtrl,
+            maxLines: 2,
+            decoration: InputDecoration(
+              labelText: 'detail.note'.tr(),
+              hintText: 'detail.note_hint'.tr(),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('dialogs.cancel'.tr()),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text('common.save'.tr()),
+        ),
+      ],
+    );
+  }
+}
+
+class _PartialPayDialog extends StatefulWidget {
+  const _PartialPayDialog({
+    required this.symbol,
+    required this.remainingAmount,
+  });
+
+  final String symbol;
+  final double remainingAmount;
+
+  @override
+  State<_PartialPayDialog> createState() => _PartialPayDialogState();
+}
+
+class _PartialPayDialogState extends State<_PartialPayDialog> {
+  final TextEditingController _amountCtrl = TextEditingController();
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _amountCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final parsed = _parseAmount(_amountCtrl.text);
+    if (parsed == null ||
+        parsed <= 0 ||
+        parsed > widget.remainingAmount + 0.0001) {
+      setState(() {
+        _errorText = parsed == null
+            ? 'dialogs.invalid_number'.tr()
+            : 'installments.validation_invalid_amount'.tr();
+      });
+      return;
+    }
+    Navigator.of(context).pop(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final remainingText = _formatMoney(
+      widget.remainingAmount,
+      widget.symbol,
+    );
+    return AlertDialog(
+      scrollable: true,
+      title: Text('installments.partial_pay_title'.tr()),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'installments.partial_pay_desc'.tr(args: [remainingText]),
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _amountCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) {
+              if (_errorText != null) {
+                setState(() => _errorText = null);
+              }
+            },
+            decoration: InputDecoration(
+              labelText: 'installments.partial_pay'.tr(),
+              hintText: widget.remainingAmount.toStringAsFixed(2),
+              prefixText: widget.symbol.isEmpty ? null : '${widget.symbol} ',
+              border: const OutlineInputBorder(),
+              isDense: true,
+              errorText: _errorText,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('dialogs.cancel'.tr()),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text('common.confirm'.tr()),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditPeriodResult {
+  const _EditPeriodResult({
+    required this.principalAmount,
+    required this.feeAmount,
+    required this.dueDate,
+  });
+
+  final double principalAmount;
+  final double feeAmount;
+  final DateTime dueDate;
+}
+
+class _EditPeriodDialog extends StatefulWidget {
+  const _EditPeriodDialog({
+    required this.symbol,
+    required this.schedule,
+  });
+
+  final String symbol;
+  final InstallmentSchedule schedule;
+
+  @override
+  State<_EditPeriodDialog> createState() => _EditPeriodDialogState();
+}
+
+class _EditPeriodDialogState extends State<_EditPeriodDialog> {
+  late final TextEditingController _principalCtrl;
+  late final TextEditingController _feeCtrl;
+  late DateTime _dueDate;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _principalCtrl = TextEditingController(
+      text: widget.schedule.principalAmount.toStringAsFixed(2),
+    );
+    _feeCtrl = TextEditingController(
+      text: widget.schedule.feeAmount.toStringAsFixed(2),
+    );
+    _dueDate = _dateOnly(widget.schedule.dueDate);
+  }
+
+  @override
+  void dispose() {
+    _principalCtrl.dispose();
+    _feeCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDueDate() async {
+    final picked = await showCadenzaDatePicker(
+      context: context,
+      initialDate: _dueDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      helpText: 'ledger.date'.tr(),
+    );
+    if (picked != null && mounted) {
+      setState(() => _dueDate = _dateOnly(picked));
+    }
+  }
+
+  void _submit() {
+    final principal = _parseAmount(_principalCtrl.text);
+    final fee = _parseAmount(_feeCtrl.text);
+    if (principal == null ||
+        principal < 0 ||
+        fee == null ||
+        fee < 0 ||
+        principal + fee <= 0) {
+      setState(() {
+        _errorText = principal == null || fee == null
+            ? 'dialogs.invalid_number'.tr()
+            : 'installments.validation_invalid_amount'.tr();
+      });
+      return;
+    }
+    Navigator.of(context).pop(
+      _EditPeriodResult(
+        principalAmount: principal,
+        feeAmount: fee,
+        dueDate: _dueDate,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final localeTag = context.locale.toString();
+    final errorText = _errorText;
+    return AlertDialog(
+      scrollable: true,
+      title: Text('installments.edit_period'.tr()),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _principalCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: TextInputAction.next,
+            onChanged: (_) {
+              if (_errorText != null) {
+                setState(() => _errorText = null);
+              }
+            },
+            decoration: InputDecoration(
+              labelText: 'installments.period_principal_label'.tr(),
+              prefixText: widget.symbol.isEmpty ? null : '${widget.symbol} ',
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _feeCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) {
+              if (_errorText != null) {
+                setState(() => _errorText = null);
+              }
+            },
+            decoration: InputDecoration(
+              labelText: 'installments.period_fee_label'.tr(),
+              prefixText: widget.symbol.isEmpty ? null : '${widget.symbol} ',
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () {
+              unawaited(_pickDueDate());
+            },
+            child: Row(
+              children: [
+                const Icon(Icons.event_available_outlined, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'ledger.date'.tr(),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        _formatDate(_dueDate, localeTag),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (errorText != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              errorText,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('dialogs.cancel'.tr()),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text('common.save'.tr()),
+        ),
+      ],
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
@@ -22,6 +23,27 @@ final installmentsControllerProvider = AsyncNotifierProvider<
   InstallmentsController,
   List<InstallmentPlanWithSchedules>
 >(InstallmentsController.new);
+
+double _round2(double v) => (v * 100).round() / 100;
+
+List<String> _splitTxIds(String? raw) {
+  final ids = <String>[];
+  if (raw == null) return ids;
+  for (final part in raw.split(',')) {
+    final trimmed = part.trim();
+    if (trimmed.isNotEmpty && !ids.contains(trimmed)) {
+      ids.add(trimmed);
+    }
+  }
+  return ids;
+}
+
+String? _appendTxId(String? existing, String? added) {
+  if (added == null || added.isEmpty) return existing;
+  final ids = _splitTxIds(existing);
+  if (!ids.contains(added)) ids.add(added);
+  return ids.join(',');
+}
 
 class InstallmentsController
     extends AsyncNotifier<List<InstallmentPlanWithSchedules>> {
@@ -154,15 +176,37 @@ class InstallmentsController
     int initialPaidCount = 0,
     bool recordDownPaymentTx = false,
     bool recordUpfrontPurchaseTx = false,
+    List<double>? customPeriodAmounts,
   }) async {
-    final schedules = generateInstallmentSchedules(
-      plan: plan,
-      initialPaidCount: initialPaidCount,
-    );
-    final normalizedPlan = plan.copyWith(
-      reminderLeadDays: _normalizeLeadDays(plan.reminderLeadDays),
-      status: deriveInstallmentPlanStatus(schedules),
-    );
+    final List<InstallmentSchedule> schedules;
+    final InstallmentPlan normalizedPlan;
+    if (customPeriodAmounts != null && customPeriodAmounts.isNotEmpty) {
+      schedules = generateCustomSchedules(
+        plan: plan,
+        periodAmounts: customPeriodAmounts,
+        initialPaidCount: initialPaidCount,
+      );
+      normalizedPlan = plan.copyWith(
+        totalPrincipal: _round2(
+          customPeriodAmounts.fold<double>(0, (sum, e) => sum + e),
+        ),
+        totalFee: 0,
+        feeMode: InstallmentFeeMode.interestFree,
+        feeFreePeriods: 0,
+        totalPeriods: customPeriodAmounts.length,
+        reminderLeadDays: _normalizeLeadDays(plan.reminderLeadDays),
+        status: deriveInstallmentPlanStatus(schedules),
+      );
+    } else {
+      schedules = generateInstallmentSchedules(
+        plan: plan,
+        initialPaidCount: initialPaidCount,
+      );
+      normalizedPlan = plan.copyWith(
+        reminderLeadDays: _normalizeLeadDays(plan.reminderLeadDays),
+        status: deriveInstallmentPlanStatus(schedules),
+      );
+    }
     final db = await ref.read(transactionsDbProvider.future);
     await db.insertInstallmentPlanWithSchedules(normalizedPlan, schedules);
 
@@ -220,11 +264,15 @@ class InstallmentsController
 
     final plan = item.plan;
     final actualDate = paidDate ?? DateTime.now();
-    final txAmount = switch (plan.accountingMode) {
-      InstallmentAccountingMode.perPeriodFull => schedule.totalAmount,
-      InstallmentAccountingMode.feeOnly ||
-      InstallmentAccountingMode.purchaseUpfront => schedule.feeAmount,
-    };
+    final remaining = schedule.remainingAmount;
+    final txAmount = remaining <= 0.0001
+        ? 0.0
+        : switch (plan.accountingMode) {
+            InstallmentAccountingMode.perPeriodFull => remaining,
+            InstallmentAccountingMode.feeOnly ||
+            InstallmentAccountingMode.purchaseUpfront =>
+              schedule.remainingFee,
+          };
     String? txId;
     if (txAmount > 0) {
       txId = await _recordLinkedTransaction(
@@ -244,8 +292,86 @@ class InstallmentsController
 
     final updatedSchedule = schedule.copyWith(
       status: InstallmentScheduleStatus.paid,
+      paidAmount: schedule.totalAmount,
       paidDate: actualDate,
-      transactionId: txId,
+      transactionId: _appendTxId(schedule.transactionId, txId),
+    );
+    final updatedSchedules = [
+      for (final candidate in item.schedules)
+        if (candidate.id == schedule.id) updatedSchedule else candidate,
+    ];
+    final updatedPlan = plan.copyWith(
+      status: deriveInstallmentPlanStatus(updatedSchedules),
+    );
+    final db = await ref.read(transactionsDbProvider.future);
+    await db.updateInstallmentPlanAndSchedules(updatedPlan, [
+      updatedSchedule,
+    ]);
+    _replaceItem(
+      InstallmentPlanWithSchedules(
+        plan: updatedPlan,
+        schedules: updatedSchedules,
+      ),
+    );
+    unawaited(scheduleNotifications());
+  }
+
+  Future<void> recordPartialPayment(
+    String planId,
+    String scheduleId, {
+    required double amount,
+    DateTime? paidDate,
+  }) async {
+    if (amount <= 0) return;
+    final item = _planById(planId);
+    if (item == null) return;
+    final schedule = item.schedules
+        .where((candidate) => candidate.id == scheduleId)
+        .firstOrNull;
+    if (schedule == null ||
+        !schedule.isPending ||
+        schedule.remainingAmount <= 0.0001) {
+      return;
+    }
+
+    final plan = item.plan;
+    final actualDate = paidDate ?? DateTime.now();
+    final applied = _round2(math.min(amount, schedule.remainingAmount));
+    if (applied <= 0) return;
+    final txAmount = switch (plan.accountingMode) {
+      InstallmentAccountingMode.perPeriodFull => applied,
+      InstallmentAccountingMode.feeOnly ||
+      InstallmentAccountingMode.purchaseUpfront => math.min(
+        applied,
+        schedule.remainingFee,
+      ),
+    };
+    String? txId;
+    if (txAmount > 0) {
+      txId = await _recordLinkedTransaction(
+        plan: plan,
+        amount: txAmount,
+        date: actualDate,
+        note: 'installments.tx_note_partial'.tr(
+          args: [
+            plan.providerName,
+            '${schedule.periodIndex}',
+            '${plan.totalPeriods}',
+            plan.title.trim(),
+          ],
+        ),
+      );
+    }
+
+    final nextPaidAmount = _round2(schedule.effectivePaidAmount + applied);
+    final isFullyPaid = nextPaidAmount >= schedule.totalAmount - 0.001;
+    final updatedSchedule = schedule.copyWith(
+      status: isFullyPaid
+          ? InstallmentScheduleStatus.paid
+          : InstallmentScheduleStatus.pending,
+      paidAmount: isFullyPaid ? schedule.totalAmount : nextPaidAmount,
+      paidDate: actualDate,
+      transactionId: _appendTxId(schedule.transactionId, txId),
     );
     final updatedSchedules = [
       for (final candidate in item.schedules)
@@ -273,14 +399,23 @@ class InstallmentsController
     final schedule = item.schedules
         .where((candidate) => candidate.id == scheduleId)
         .firstOrNull;
-    if (schedule == null || !schedule.isPaid) return;
+    if (schedule == null || (!schedule.isPaid && !schedule.isPartiallyPaid)) {
+      return;
+    }
 
-    final txId = schedule.transactionId;
-    if (txId != null) {
+    final txIds = _splitTxIds(schedule.transactionId);
+    if (txIds.isNotEmpty) {
       await ref.read(transactionsControllerProvider.future);
-      await ref
-          .read(transactionsControllerProvider.notifier)
-          .deleteTransaction(txId);
+      final transactionsController = ref.read(
+        transactionsControllerProvider.notifier,
+      );
+      for (final txId in txIds) {
+        try {
+          await transactionsController.deleteTransaction(txId);
+        } catch (e) {
+          debugPrint('Failed to delete installment transaction $txId: $e');
+        }
+      }
     }
 
     final updatedSchedule = InstallmentSchedule(
@@ -321,11 +456,18 @@ class InstallmentsController
     if (item == null) return;
     final plan = item.plan;
     if (plan.status != InstallmentPlanStatus.active) return;
-    final hasPending = item.schedules.any((schedule) => schedule.isPending);
-    if (!hasPending) return;
+    final pendingSchedules = item.schedules
+        .where((schedule) => schedule.isPending)
+        .toList();
+    if (pendingSchedules.isEmpty) return;
 
     final actualDate = settleDate ?? DateTime.now();
-    final remainingPrincipal = item.remainingPrincipal;
+    final remainingPrincipal = _round2(
+      pendingSchedules.fold<double>(
+        0,
+        (sum, schedule) => sum + schedule.remainingPrincipal,
+      ),
+    );
     final updatedSchedules = [
       for (final schedule in item.schedules)
         if (schedule.isPending)
@@ -365,6 +507,102 @@ class InstallmentsController
       InstallmentPlanWithSchedules(
         plan: updatedPlan,
         schedules: updatedSchedules,
+      ),
+    );
+    unawaited(scheduleNotifications());
+  }
+
+  Future<void> updateScheduleEntry(
+    String planId,
+    String scheduleId, {
+    required double principalAmount,
+    required double feeAmount,
+    required DateTime dueDate,
+  }) async {
+    final item = _planById(planId);
+    if (item == null) return;
+    final schedule = item.schedules
+        .where((candidate) => candidate.id == scheduleId)
+        .firstOrNull;
+    if (schedule == null) return;
+
+    final newPrincipal = _round2(principalAmount);
+    final newFee = _round2(feeAmount);
+    final newTotal = _round2(newPrincipal + newFee);
+    var nextPaidAmount = schedule.effectivePaidAmount.clamp(0.0, newTotal);
+    var nextStatus = schedule.status;
+    if (schedule.isPending && nextPaidAmount >= newTotal - 0.001) {
+      nextStatus = InstallmentScheduleStatus.paid;
+      nextPaidAmount = newTotal;
+    } else if (schedule.isPaid && newTotal > nextPaidAmount + 0.001) {
+      nextStatus = InstallmentScheduleStatus.pending;
+    }
+    final updatedSchedule = schedule.copyWith(
+      principalAmount: newPrincipal,
+      feeAmount: newFee,
+      dueDate: DateTime(dueDate.year, dueDate.month, dueDate.day),
+      paidAmount: nextPaidAmount,
+      status: nextStatus,
+    );
+    final updatedSchedules = [
+      for (final candidate in item.schedules)
+        if (candidate.id == schedule.id) updatedSchedule else candidate,
+    ];
+    final billableSchedules = updatedSchedules.where(
+      (candidate) => !candidate.isWaived,
+    );
+    final totalPrincipal = _round2(
+      billableSchedules.fold<double>(
+        0,
+        (sum, candidate) => sum + candidate.principalAmount,
+      ),
+    );
+    final totalFee = _round2(
+      billableSchedules.fold<double>(
+        0,
+        (sum, candidate) => sum + candidate.feeAmount,
+      ),
+    );
+    final updatedPlan = item.plan.copyWith(
+      totalPrincipal: totalPrincipal,
+      totalFee: totalFee,
+      status: deriveInstallmentPlanStatus(updatedSchedules),
+    );
+    final db = await ref.read(transactionsDbProvider.future);
+    await db.updateInstallmentPlanAndSchedules(updatedPlan, [updatedSchedule]);
+    _replaceItem(
+      InstallmentPlanWithSchedules(
+        plan: updatedPlan,
+        schedules: updatedSchedules,
+      ),
+    );
+    unawaited(scheduleNotifications());
+  }
+
+  Future<void> updatePlanDetails(
+    String planId, {
+    String? title,
+    int? billingDay,
+    bool clearBillingDay = false,
+    int? repaymentDay,
+    String? note,
+  }) async {
+    final item = _planById(planId);
+    if (item == null) return;
+    final trimmedTitle = title?.trim();
+    final updatedPlan = item.plan.copyWith(
+      title: trimmedTitle == null || trimmedTitle.isEmpty ? null : trimmedTitle,
+      billingDay: billingDay,
+      clearBillingDay: clearBillingDay,
+      repaymentDay: repaymentDay,
+      note: note,
+    );
+    final db = await ref.read(transactionsDbProvider.future);
+    await db.updateInstallmentPlan(updatedPlan);
+    _replaceItem(
+      InstallmentPlanWithSchedules(
+        plan: updatedPlan,
+        schedules: item.schedules,
       ),
     );
     unawaited(scheduleNotifications());

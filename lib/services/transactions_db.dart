@@ -13,7 +13,7 @@ class TransactionsDb {
   static const installmentPlansTable = 'installment_plans';
   static const installmentSchedulesTable = 'installment_schedules';
   static const dbFileName = 'transactions.db';
-  static const _dbVersion = 4;
+  static const _dbVersion = 5;
 
   final String? _dbPath;
   final DatabaseFactory? _factory;
@@ -71,6 +71,21 @@ class TransactionsDb {
             );
             await _createInstallmentTables(db);
           }
+          if (oldVersion < 5) {
+            // Databases older than v4 just received the v5 installment
+            // tables above, so only existing v4 tables need the ALTERs.
+            if (oldVersion >= 4) {
+              await db.execute(
+                'ALTER TABLE $installmentPlansTable ADD COLUMN billing_day INTEGER',
+              );
+              await db.execute(
+                'ALTER TABLE $installmentPlansTable ADD COLUMN fee_free_periods INTEGER NOT NULL DEFAULT 0',
+              );
+              await db.execute(
+                'ALTER TABLE $installmentSchedulesTable ADD COLUMN paid_amount REAL NOT NULL DEFAULT 0',
+              );
+            }
+          }
         },
       ),
     );
@@ -99,7 +114,9 @@ class TransactionsDb {
         reminder_lead_days TEXT NOT NULL,
         status TEXT NOT NULL,
         note TEXT NOT NULL,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        billing_day INTEGER,
+        fee_free_periods INTEGER NOT NULL DEFAULT 0
       )
     ''');
     await db.execute('''
@@ -112,7 +129,8 @@ class TransactionsDb {
         fee_amount REAL NOT NULL,
         status TEXT NOT NULL,
         paid_date TEXT,
-        transaction_id TEXT
+        transaction_id TEXT,
+        paid_amount REAL NOT NULL DEFAULT 0
       )
     ''');
     await db.execute(

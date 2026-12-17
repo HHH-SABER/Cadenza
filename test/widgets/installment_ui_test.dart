@@ -10,6 +10,7 @@ import 'package:cadenza/providers/installments_controller.dart';
 import 'package:cadenza/providers/settings_controller.dart';
 import 'package:cadenza/providers/subs_controller.dart';
 import 'package:cadenza/providers/transactions_controller.dart';
+import 'package:cadenza/services/desktop_tray_service.dart';
 import 'package:cadenza/services/transactions_db.dart';
 import 'package:cadenza/utils/notification_service.dart';
 import 'package:cadenza/widgets/installment_detail_sheet.dart';
@@ -191,6 +192,14 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
+
+Future<void> _confirmDialog(WidgetTester tester) => _tapVisible(
+  tester,
+  find.descendant(
+    of: find.byType(AlertDialog),
+    matching: find.text('确定'),
+  ),
+);
 
 Future<void> _enterField(
   WidgetTester tester,
@@ -574,6 +583,298 @@ void main() {
       );
       expect(find.byType(InstallmentDetailSheet), findsOneWidget);
       expect(_inDetail('手机分期'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'custom monthly bill supports batch paste and saves uneven periods',
+    (tester) async {
+      final h = (await tester.runAsync(_loadHarness))!;
+      addTearDown(h.dispose);
+
+      await _pumpApp(
+        tester,
+        h,
+        home: const _FormLauncher(initialKind: InstallmentKind.bill),
+      );
+      await _tapVisible(tester, find.text('打开分期表单'));
+      expect(find.byType(InstallmentFormSheet), findsOneWidget);
+
+      await _tapVisible(tester, find.text('京东白条'));
+      await _enterField(tester, '账单名称', '白条总账单');
+      await _tapVisible(tester, find.text('逐月自定义（总账单）'));
+      await _tapVisible(tester, find.text('批量粘贴'));
+
+      final batchField = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      expect(batchField, findsOneWidget);
+      await tester.enterText(batchField, '138.83, 138.74, 121.49');
+      await tester.pump();
+      await _confirmDialog(tester);
+
+      expect(find.textContaining('共 3 期 · 合计'), findsOneWidget);
+      expect(find.textContaining('399.06'), findsOneWidget);
+
+      await _tapVisible(tester, find.text('保存'));
+      await _waitUntil(
+        tester,
+        () => h.plans.isNotEmpty,
+        reason: 'custom bill installment plan was not saved',
+      );
+
+      final created = h.plans.single;
+      expect(created.plan.kind, InstallmentKind.bill);
+      expect(created.plan.providerType, InstallmentProviderType.baitiao);
+      expect(created.plan.providerName, '京东白条');
+      expect(created.plan.title, '白条总账单');
+      expect(created.plan.totalPrincipal, 399.06);
+      expect(created.plan.totalPeriods, 3);
+      expect(created.schedules, hasLength(3));
+      expect(
+        created.schedules
+            .map((schedule) => schedule.principalAmount)
+            .toList(),
+        <double>[138.83, 138.74, 121.49],
+      );
+    },
+  );
+
+  testWidgets(
+    'partial payment updates detail sheet and undo clears both payments',
+    (tester) async {
+      final h = (await tester.runAsync(_loadHarness))!;
+      addTearDown(h.dispose);
+
+      final today = _dateOnly(DateTime.now());
+      final firstDue = today.add(const Duration(days: 30));
+      const planId = 'plan-partial';
+      await tester.runAsync(
+        () => h.installmentsController.createPlan(
+          plan: InstallmentPlan(
+            id: planId,
+            providerType: InstallmentProviderType.huabei,
+            providerName: '花呗',
+            title: '两期账单分期',
+            currency: 'cny',
+            totalPrincipal: 200,
+            totalPeriods: 2,
+            purchaseDate: today,
+            firstDueDate: firstDue,
+            repaymentDay: firstDue.day,
+            createdAt: DateTime(2026),
+          ),
+        ),
+      );
+
+      await _pumpApp(
+        tester,
+        h,
+        home: const Scaffold(
+          body: InstallmentDetailSheet(planId: planId),
+        ),
+      );
+      expect(_inDetail('待还'), findsNWidgets(2));
+      expect(h.transactions, isEmpty);
+
+      await _tapVisible(tester, _inDetail('部分还款').first);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await _enterField(tester, '部分还款', '40');
+      await _confirmDialog(tester);
+      await _waitUntil(
+        tester,
+        () {
+          final plans = h.plans;
+          if (plans.isEmpty) return false;
+          final schedule = plans.single.schedules.first;
+          return schedule.isPartiallyPaid &&
+              (schedule.effectivePaidAmount - 40).abs() < 0.001 &&
+              h.transactions
+                      .where((tx) => tx.installmentPlanId == planId)
+                      .length ==
+                  1;
+        },
+        reason: 'partial payment did not persist',
+      );
+
+      expect(_inDetail('已还 ¥40.00 · 剩余 ¥60.00'), findsOneWidget);
+      expect(_inDetail('还清剩余'), findsOneWidget);
+      expect(_inDetail('撤销已还'), findsOneWidget);
+      expect(
+        h.transactions.where((tx) => tx.installmentPlanId == planId),
+        hasLength(1),
+      );
+      await _dismissSnackBars(tester);
+
+      await _tapVisible(tester, _inDetail('还清剩余'));
+      await _waitUntil(
+        tester,
+        () {
+          final plans = h.plans;
+          if (plans.isEmpty) return false;
+          final schedule = plans.single.schedules.first;
+          return schedule.isPaid &&
+              h.transactions
+                      .where((tx) => tx.installmentPlanId == planId)
+                      .length ==
+                  2;
+        },
+        reason: 'paying remaining amount did not complete the period',
+      );
+
+      expect(
+        h.transactions.where((tx) => tx.installmentPlanId == planId),
+        hasLength(2),
+      );
+      expect(_inDetail('已还'), findsOneWidget);
+      expect(_inDetail('待还'), findsOneWidget);
+      expect(_inDetail('还清剩余'), findsNothing);
+      await _dismissSnackBars(tester);
+
+      await _tapVisible(tester, _inDetail('撤销已还'));
+      await _waitUntil(
+        tester,
+        () {
+          final plans = h.plans;
+          if (plans.isEmpty) return false;
+          final schedule = plans.single.schedules.first;
+          return schedule.isPending &&
+              schedule.paidAmount == 0 &&
+              schedule.transactionId == null &&
+              h.transactions
+                  .where((tx) => tx.installmentPlanId == planId)
+                  .isEmpty;
+        },
+        reason: 'undo did not clear partial payments and linked records',
+      );
+
+      expect(_inDetail('待还'), findsNWidgets(2));
+      expect(_inDetail('已还'), findsNothing);
+      expect(_inDetail('还清剩余'), findsNothing);
+      expect(_inDetail('撤销已还'), findsNothing);
+      expect(_inDetail('标记已还'), findsNWidgets(2));
+      expect(h.transactions, isEmpty);
+      await _dismissSnackBars(tester);
+    },
+  );
+
+  testWidgets(
+    'monthly bill view groups cross-year plans without overflow at 360x640',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final h = (await tester.runAsync(_loadHarness))!;
+      addTearDown(h.dispose);
+
+      await tester.runAsync(
+        () => h.installmentsController.createPlan(
+          plan: InstallmentPlan(
+            id: 'plan-cross-year',
+            providerType: InstallmentProviderType.baitiao,
+            providerName: '京东白条',
+            title: '白条跨年账单',
+            currency: 'cny',
+            totalPrincipal: 300,
+            totalPeriods: 3,
+            purchaseDate: DateTime(2026, 12, 21),
+            firstDueDate: DateTime(2026, 12, 21),
+            repaymentDay: 21,
+            createdAt: DateTime(2026, 12, 21),
+          ),
+        ),
+      );
+
+      await _pumpApp(
+        tester,
+        h,
+        home: const Scaffold(body: InstallmentLedgerView()),
+        textScaler: const TextScaler.linear(1.3),
+      );
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'InstallmentLedgerView overflowed at 360x640 and 1.3x',
+      );
+
+      await _tapVisible(tester, find.text('按月账单'));
+      expect(tester.takeException(), isNull);
+      expect(find.text('2026年'), findsOneWidget);
+      // DateFormat.MMMM('zh') 渲染为中文月份名：「十二月」「一月」。
+      expect(find.text('十二月'), findsOneWidget);
+
+      await _tapVisible(tester, find.text('十二月'));
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('第 1/3 期'), findsOneWidget);
+
+      final verticalScrollable = find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      );
+      await tester.scrollUntilVisible(
+        find.text('一月'),
+        200,
+        scrollable: verticalScrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await _tapVisible(tester, find.text('一月'));
+      expect(tester.takeException(), isNull);
+      expect(find.text('2027年'), findsOneWidget);
+      expect(find.text('一月'), findsOneWidget);
+      expect(find.textContaining('第 2/3 期'), findsOneWidget);
+    },
+  );
+
+  test(
+    'desktop close behavior persists and restores across containers',
+    () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final initial = await container.read(desktopCloseBehaviorProvider.future);
+      expect(initial, DesktopCloseBehavior.ask);
+
+      final controller = container.read(desktopCloseBehaviorProvider.notifier);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(desktopCloseBehaviorPrefsKey), isNull);
+
+      await controller.setBehavior(DesktopCloseBehavior.tray);
+      expect(
+        container.read(desktopCloseBehaviorProvider).value,
+        DesktopCloseBehavior.tray,
+      );
+      expect(
+        prefs.getString(desktopCloseBehaviorPrefsKey),
+        DesktopCloseBehavior.tray.key,
+      );
+
+      final trayReloaded = ProviderContainer();
+      addTearDown(trayReloaded.dispose);
+      final trayRestored = await trayReloaded.read(
+        desktopCloseBehaviorProvider.future,
+      );
+      expect(trayRestored, DesktopCloseBehavior.tray);
+
+      await controller.setBehavior(DesktopCloseBehavior.exit);
+      expect(
+        container.read(desktopCloseBehaviorProvider).value,
+        DesktopCloseBehavior.exit,
+      );
+      expect(
+        prefs.getString(desktopCloseBehaviorPrefsKey),
+        DesktopCloseBehavior.exit.key,
+      );
+
+      final exitReloaded = ProviderContainer();
+      addTearDown(exitReloaded.dispose);
+      final exitRestored = await exitReloaded.read(
+        desktopCloseBehaviorProvider.future,
+      );
+      expect(exitRestored, DesktopCloseBehavior.exit);
     },
   );
 }

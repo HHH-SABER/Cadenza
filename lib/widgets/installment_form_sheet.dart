@@ -16,6 +16,9 @@ import 'currency_dropdown.dart';
 const List<int> _periodPresets = <int>[3, 6, 9, 12, 18, 24];
 const int _minPeriods = 1;
 const int _maxPeriods = 120;
+const int _defaultCustomRowCount = 3;
+
+enum _ScheduleMode { equal, custom }
 
 DateTime _dateOnly(DateTime value) => DateTime(value.year, value.month, value.day);
 
@@ -25,6 +28,11 @@ double? _parseNumber(String raw) {
   final parsed = double.tryParse(normalized);
   if (parsed == null || !parsed.isFinite) return null;
   return parsed;
+}
+
+String _formatCustomAmount(double value) {
+  final fixed = value.toStringAsFixed(2);
+  return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
 }
 
 DateTime _nextDateForDay(DateTime from, int day) {
@@ -71,16 +79,21 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
   final _downPaymentCtrl = TextEditingController();
   final _customPeriodsCtrl = TextEditingController();
   final _feeCtrl = TextEditingController();
+  final _feeFreePeriodsCtrl = TextEditingController();
+  final List<TextEditingController> _customAmountCtrls =
+      <TextEditingController>[];
   final Set<int> _reminderDays = <int>{0, 1};
 
   late InstallmentKind _kind;
   InstallmentProviderType _providerType = InstallmentProviderType.huabei;
   int _repaymentDay = InstallmentProviderType.huabei.defaultRepaymentDay;
+  int? _billingDay;
   bool _repaymentDayTouched = false;
   String _category = 'shopping';
   int _presetPeriods = 12;
   int _paidPeriods = 0;
   InstallmentFeeMode _feeMode = InstallmentFeeMode.interestFree;
+  _ScheduleMode _scheduleMode = _ScheduleMode.equal;
   DateTime _purchaseDate = _dateOnly(DateTime.now());
   late DateTime _firstDueDate;
   InstallmentAccountingMode _accountingMode =
@@ -95,6 +108,9 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
     super.initState();
     _kind = widget.initialKind;
     _firstDueDate = _nextDateForDay(_purchaseDate, _repaymentDay);
+    for (var i = 0; i < _defaultCustomRowCount; i++) {
+      _customAmountCtrls.add(TextEditingController());
+    }
   }
 
   @override
@@ -105,6 +121,10 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
     _downPaymentCtrl.dispose();
     _customPeriodsCtrl.dispose();
     _feeCtrl.dispose();
+    _feeFreePeriodsCtrl.dispose();
+    for (final controller in _customAmountCtrls) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -124,6 +144,30 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
     return math.max(0, periods - 1);
   }
 
+  bool get _isCustomMode =>
+      _kind == InstallmentKind.bill && _scheduleMode == _ScheduleMode.custom;
+
+  int get _feeFreePeriods {
+    if (_isCustomMode || _feeMode == InstallmentFeeMode.interestFree) return 0;
+    final periods = _effectivePeriods;
+    if (periods == null || periods <= 0) return 0;
+    final raw = int.tryParse(_feeFreePeriodsCtrl.text.trim()) ?? 0;
+    if (raw <= 0) return 0;
+    final maxFree = math.max(0, periods - 1);
+    return raw > maxFree ? maxFree : raw;
+  }
+
+  List<double> get _customParsedAmounts {
+    final amounts = <double>[];
+    for (final controller in _customAmountCtrls) {
+      final value = _parseNumber(controller.text);
+      if (value != null && value > 0) {
+        amounts.add(value);
+      }
+    }
+    return amounts;
+  }
+
   List<int> get _sortedReminderDays => _reminderDays.toList()..sort();
 
   double get _parsedDownPayment {
@@ -140,16 +184,22 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
     return custom.isEmpty ? 'installments.custom'.tr() : custom;
   }
 
-  List<InstallmentAccountingMode> get _accountingModes =>
-      _kind == InstallmentKind.bill
-      ? const <InstallmentAccountingMode>[
-          InstallmentAccountingMode.perPeriodFull,
-          InstallmentAccountingMode.feeOnly,
-        ]
-      : const <InstallmentAccountingMode>[
-          InstallmentAccountingMode.perPeriodFull,
-          InstallmentAccountingMode.purchaseUpfront,
-        ];
+  List<InstallmentAccountingMode> get _accountingModes {
+    if (_isCustomMode) {
+      return const <InstallmentAccountingMode>[
+        InstallmentAccountingMode.perPeriodFull,
+      ];
+    }
+    return _kind == InstallmentKind.bill
+        ? const <InstallmentAccountingMode>[
+            InstallmentAccountingMode.perPeriodFull,
+            InstallmentAccountingMode.feeOnly,
+          ]
+        : const <InstallmentAccountingMode>[
+            InstallmentAccountingMode.perPeriodFull,
+            InstallmentAccountingMode.purchaseUpfront,
+          ];
+  }
 
   String _feeModeLabel(InstallmentFeeMode mode) => switch (mode) {
     InstallmentFeeMode.interestFree => 'installments.fee_interest_free'.tr(),
@@ -174,6 +224,7 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
     required int periods,
     required double feeInput,
   }) {
+    final feeFreePeriods = _feeFreePeriods;
     return InstallmentPlan(
       id: id,
       kind: _kind,
@@ -190,14 +241,40 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
         feeMode: _feeMode,
         inputFee: feeInput,
         monthlyRatePercent: feeInput,
+        feeFreePeriods: feeFreePeriods,
       ),
+      feeFreePeriods: feeFreePeriods,
       feeMode: _feeMode,
       monthlyRate: _feeMode == InstallmentFeeMode.monthlyRate ? feeInput : null,
       totalPeriods: periods,
       purchaseDate: _purchaseDate,
       firstDueDate: _firstDueDate,
       repaymentDay: _repaymentDay,
+      billingDay: _billingDay,
       accountingMode: _accountingMode,
+      reminderLeadDays: _sortedReminderDays,
+      createdAt: DateTime.now(),
+    );
+  }
+
+  InstallmentPlan _composeCustomPlan({
+    required String id,
+    required double totalPrincipal,
+    required int periods,
+  }) {
+    return InstallmentPlan(
+      id: id,
+      kind: _kind,
+      providerType: _providerType,
+      providerName: _resolvedProviderName,
+      title: _titleCtrl.text.trim(),
+      currency: _currency?.name,
+      totalPrincipal: totalPrincipal,
+      totalPeriods: periods,
+      purchaseDate: _purchaseDate,
+      firstDueDate: _firstDueDate,
+      repaymentDay: _repaymentDay,
+      billingDay: _billingDay,
       reminderLeadDays: _sortedReminderDays,
       createdAt: DateTime.now(),
     );
@@ -207,6 +284,9 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
     if (kind == _kind) return;
     setState(() {
       _kind = kind;
+      if (kind == InstallmentKind.purchase) {
+        _scheduleMode = _ScheduleMode.equal;
+      }
       if (kind == InstallmentKind.bill &&
           _accountingMode == InstallmentAccountingMode.purchaseUpfront) {
         _accountingMode = InstallmentAccountingMode.perPeriodFull;
@@ -214,6 +294,65 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
           _accountingMode == InstallmentAccountingMode.feeOnly) {
         _accountingMode = InstallmentAccountingMode.perPeriodFull;
       }
+    });
+  }
+
+  void _onScheduleModeChanged(_ScheduleMode mode) {
+    if (mode == _scheduleMode) return;
+    setState(() {
+      _scheduleMode = mode;
+      if (_isCustomMode &&
+          _accountingMode == InstallmentAccountingMode.feeOnly) {
+        _accountingMode = InstallmentAccountingMode.perPeriodFull;
+      }
+    });
+  }
+
+  void _addCustomAmountRow() {
+    if (_saving) return;
+    setState(() {
+      _customAmountCtrls.add(TextEditingController());
+    });
+  }
+
+  void _duplicateLastCustomAmountRow() {
+    if (_saving) return;
+    final lastText = _customAmountCtrls.isEmpty
+        ? ''
+        : _customAmountCtrls.last.text;
+    setState(() {
+      _customAmountCtrls.add(TextEditingController(text: lastText));
+    });
+  }
+
+  void _removeCustomAmountRow(int index) {
+    if (_saving || _customAmountCtrls.length <= 1) return;
+    if (index < 0 || index >= _customAmountCtrls.length) return;
+    setState(() {
+      final removed = _customAmountCtrls.removeAt(index);
+      removed.dispose();
+    });
+  }
+
+  Future<void> _openBatchPasteDialog() async {
+    if (_saving) return;
+    final parsed = await showDialog<List<double>>(
+      context: context,
+      builder: (_) => const _BatchPasteDialog(),
+    );
+    if (!mounted || parsed == null || parsed.isEmpty) return;
+    setState(() {
+      for (final controller in _customAmountCtrls) {
+        controller.dispose();
+      }
+      _customAmountCtrls
+        ..clear()
+        ..addAll(
+          parsed.map(
+            (amount) =>
+                TextEditingController(text: _formatCustomAmount(amount)),
+          ),
+        );
     });
   }
 
@@ -295,6 +434,36 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
     if (_saving) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    if (_isCustomMode) {
+      final parsedAmounts = _customParsedAmounts;
+      if (parsedAmounts.isEmpty ||
+          parsedAmounts.length != _customAmountCtrls.length) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('installments.validation_invalid_amount'.tr()),
+          ),
+        );
+        return;
+      }
+      final customTotal = parsedAmounts.fold<double>(
+        0,
+        (sum, value) => sum + value,
+      );
+      final plan = _composeCustomPlan(
+        id: InstallmentPlan.newId(),
+        totalPrincipal: customTotal,
+        periods: parsedAmounts.length,
+      );
+      await _submitPlan(
+        plan: plan,
+        customPeriodAmounts: parsedAmounts,
+        initialPaidCount: 0,
+        recordDownPaymentTx: false,
+        recordUpfrontPurchaseTx: false,
+      );
+      return;
+    }
+
     final amount = _parseNumber(_amountCtrl.text);
     if (amount == null || amount <= 0) return;
 
@@ -342,13 +511,30 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
         _accountingMode == InstallmentAccountingMode.purchaseUpfront &&
         _recordUpfront;
 
+    await _submitPlan(
+      plan: plan,
+      customPeriodAmounts: null,
+      initialPaidCount: _paidPeriods,
+      recordDownPaymentTx: recordDownPaymentTx,
+      recordUpfrontPurchaseTx: recordUpfrontPurchaseTx,
+    );
+  }
+
+  Future<void> _submitPlan({
+    required InstallmentPlan plan,
+    required List<double>? customPeriodAmounts,
+    required int initialPaidCount,
+    required bool recordDownPaymentTx,
+    required bool recordUpfrontPurchaseTx,
+  }) async {
     setState(() => _saving = true);
     try {
       final created = await ref
           .read(installmentsControllerProvider.notifier)
           .createPlan(
             plan: plan,
-            initialPaidCount: _paidPeriods,
+            customPeriodAmounts: customPeriodAmounts,
+            initialPaidCount: initialPaidCount,
             recordDownPaymentTx: recordDownPaymentTx,
             recordUpfrontPurchaseTx: recordUpfrontPurchaseTx,
           );
@@ -381,6 +567,15 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
     final localeStr = context.locale.toString();
     final dateFormat = DateFormat.yMMMd(localeStr);
     final monthFormat = DateFormat.yMMM(localeStr);
+    final cycleFormat = DateFormat('MM.dd', localeStr);
+    final isCustomMode = _isCustomMode;
+    final customAmounts = isCustomMode
+        ? _customParsedAmounts
+        : const <double>[];
+    final customTotal = customAmounts.fold<double>(
+      0,
+      (sum, value) => sum + value,
+    );
 
     final amount = _parseNumber(_amountCtrl.text) ?? 0;
     final downPayment = _parsedDownPayment;
@@ -419,6 +614,9 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
     final payoffText = previewSchedules.isEmpty
         ? null
         : monthFormat.format(previewSchedules.last.dueDate);
+    final billingCycleText = _billingDay == null
+        ? null
+        : _buildBillingCycleText(draftPlan, cycleFormat);
 
     final canRecordDownPayment = _parsedDownPayment > 0;
 
@@ -479,6 +677,35 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
                           : (selection) => _onKindChanged(selection.first),
                     ),
                   ),
+                  if (_kind == InstallmentKind.bill) ...[
+                    const SizedBox(height: 10),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: SegmentedButton<_ScheduleMode>(
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(
+                            value: _ScheduleMode.equal,
+                            label: Text(
+                              'installments.schedule_mode_equal'.tr(),
+                            ),
+                          ),
+                          ButtonSegment(
+                            value: _ScheduleMode.custom,
+                            label: Text(
+                              'installments.schedule_mode_custom'.tr(),
+                            ),
+                          ),
+                        ],
+                        selected: <_ScheduleMode>{_scheduleMode},
+                        onSelectionChanged: _saving
+                            ? null
+                            : (selection) =>
+                                  _onScheduleModeChanged(selection.first),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   _SectionLabel('installments.provider_label'.tr()),
                   const SizedBox(height: 8),
@@ -517,44 +744,46 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
                       border: const OutlineInputBorder(),
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _amountCtrl,
-                    enabled: !_saving,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: _kind == InstallmentKind.bill
-                          ? 'installments.principal_amount'.tr()
-                          : 'installments.item_total_price'.tr(),
-                      prefixText: symbol.isEmpty ? null : '$symbol ',
-                      suffixIcon: currency == null
-                          ? null
-                          : Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: CurrencyDropdown(
-                                value: currency,
-                                onChanged: (c) {
-                                  if (_saving) return;
-                                  setState(() {
-                                    _currency = c == mainCurrency ? null : c;
-                                  });
-                                },
+                  if (!isCustomMode) ...[
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _amountCtrl,
+                      enabled: !_saving,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: _kind == InstallmentKind.bill
+                            ? 'installments.principal_amount'.tr()
+                            : 'installments.item_total_price'.tr(),
+                        prefixText: symbol.isEmpty ? null : '$symbol ',
+                        suffixIcon: currency == null
+                            ? null
+                            : Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: CurrencyDropdown(
+                                  value: currency,
+                                  onChanged: (c) {
+                                    if (_saving) return;
+                                    setState(() {
+                                      _currency = c == mainCurrency ? null : c;
+                                    });
+                                  },
+                                ),
                               ),
-                            ),
-                      suffixIconConstraints: const BoxConstraints(),
-                      border: const OutlineInputBorder(),
+                        suffixIconConstraints: const BoxConstraints(),
+                        border: const OutlineInputBorder(),
+                      ),
+                      onChanged: (_) => setState(() {}),
+                      validator: (value) {
+                        final parsed = _parseNumber(value ?? '');
+                        if (parsed == null || parsed <= 0) {
+                          return 'installments.validation_invalid_amount'.tr();
+                        }
+                        return null;
+                      },
                     ),
-                    onChanged: (_) => setState(() {}),
-                    validator: (value) {
-                      final parsed = _parseNumber(value ?? '');
-                      if (parsed == null || parsed <= 0) {
-                        return 'installments.validation_invalid_amount'.tr();
-                      }
-                      return null;
-                    },
-                  ),
+                  ],
                   if (_kind == InstallmentKind.purchase) ...[
                     const SizedBox(height: 14),
                     TextFormField(
@@ -612,142 +841,210 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
                       ],
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  _SectionLabel('installments.total_periods'.tr()),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final preset in _periodPresets)
-                        ChoiceChip(
-                          label: Text('$preset'),
-                          selected:
-                              _customPeriodsCtrl.text.trim().isEmpty &&
-                              _presetPeriods == preset,
-                          onSelected: _saving
-                              ? null
-                              : (_) => _selectPresetPeriods(preset),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    controller: _customPeriodsCtrl,
-                    enabled: !_saving,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: 'installments.custom_periods'.tr(),
-                      hintText: '$_minPeriods – $_maxPeriods',
-                      border: const OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    onChanged: (_) => _onCustomPeriodsChanged(),
-                    validator: (value) {
-                      final raw = (value ?? '').trim();
-                      if (raw.isEmpty) return null;
-                      final parsed = int.tryParse(raw);
-                      if (parsed == null ||
-                          parsed < _minPeriods ||
-                          parsed > _maxPeriods) {
-                        return 'installments.validation_invalid_periods'.tr();
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  _SectionLabel('installments.paid_periods'.tr()),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      IconButton.outlined(
-                        tooltip: '-',
-                        onPressed: (!_saving && _paidPeriods > 0)
-                            ? () => setState(() => _paidPeriods--)
-                            : null,
-                        icon: const Icon(Icons.remove),
+                  if (isCustomMode) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'installments.custom_amounts_hint'.tr(),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
                       ),
-                      Expanded(
-                        child: Center(
-                          child: Text(
-                            '$_paidPeriods',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
+                    ),
+                    const SizedBox(height: 10),
+                    for (var index = 0;
+                        index < _customAmountCtrls.length;
+                        index++) ...[
+                      if (index > 0) const SizedBox(height: 8),
+                      _buildCustomAmountRow(symbol, index, monthFormat),
+                    ],
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _saving ? null : _addCustomAmountRow,
+                          icon: const Icon(Icons.add, size: 18),
+                          label: Text('installments.add_next_month'.tr()),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _saving
+                              ? null
+                              : _duplicateLastCustomAmountRow,
+                          icon: const Icon(Icons.copy_outlined, size: 18),
+                          label: Text('installments.duplicate_last_month'.tr()),
+                        ),
+                        FilledButton.tonalIcon(
+                          onPressed: _saving ? null : _openBatchPasteDialog,
+                          icon: const Icon(
+                            Icons.content_paste_go_rounded,
+                            size: 18,
                           ),
+                          label: Text('installments.batch_paste'.tr()),
                         ),
-                      ),
-                      IconButton.outlined(
-                        tooltip: '+',
-                        onPressed: (!_saving && _paidPeriods < _maxPaidPeriods)
-                            ? () => setState(() => _paidPeriods++)
-                            : null,
-                        icon: const Icon(Icons.add),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'installments.paid_periods_hint'.tr(),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: cs.onSurfaceVariant,
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  _SectionLabel('installments.fee_mode'.tr()),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final mode in InstallmentFeeMode.values)
-                        ChoiceChip(
-                          label: Text(_feeModeLabel(mode)),
-                          selected: _feeMode == mode,
-                          onSelected: _saving
-                              ? null
-                              : (_) => setState(() => _feeMode = mode),
-                        ),
-                    ],
-                  ),
-                  if (_feeMode != InstallmentFeeMode.interestFree) ...[
+                    const SizedBox(height: 12),
+                    _buildCustomSummaryPill(
+                      theme,
+                      cs,
+                      'installments.custom_sum_preview'.tr(
+                        args: [
+                          '${customAmounts.length}',
+                          '$symbol${customTotal.toStringAsFixed(2)}',
+                        ],
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 16),
+                    _SectionLabel('installments.total_periods'.tr()),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final preset in _periodPresets)
+                          ChoiceChip(
+                            label: Text('$preset'),
+                            selected:
+                                _customPeriodsCtrl.text.trim().isEmpty &&
+                                _presetPeriods == preset,
+                            onSelected: _saving
+                                ? null
+                                : (_) => _selectPresetPeriods(preset),
+                          ),
+                      ],
+                    ),
                     const SizedBox(height: 10),
                     TextFormField(
-                      controller: _feeCtrl,
+                      controller: _customPeriodsCtrl,
                       enabled: !_saving,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
+                      keyboardType: TextInputType.number,
                       decoration: InputDecoration(
-                        labelText: _feeMode == InstallmentFeeMode.monthlyRate
-                            ? 'installments.fee_monthly_rate'.tr()
-                            : _feeMode == InstallmentFeeMode.totalFee
-                            ? 'installments.total_fee_label'.tr()
-                            : 'installments.fee_per_period'.tr(),
-                        hintText: _feeMode == InstallmentFeeMode.monthlyRate
-                            ? 'installments.rate_percent_hint'.tr()
-                            : 'installments.fee_amount_hint'.tr(),
-                        prefixText:
-                            _feeMode == InstallmentFeeMode.monthlyRate ||
-                                symbol.isEmpty
-                            ? null
-                            : '$symbol ',
-                        suffixText: _feeMode == InstallmentFeeMode.monthlyRate
-                            ? '%'
-                            : null,
+                        labelText: 'installments.custom_periods'.tr(),
+                        hintText: '$_minPeriods – $_maxPeriods',
                         border: const OutlineInputBorder(),
+                        isDense: true,
                       ),
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) => _onCustomPeriodsChanged(),
                       validator: (value) {
                         final raw = (value ?? '').trim();
                         if (raw.isEmpty) return null;
-                        final parsed = _parseNumber(raw);
-                        if (parsed == null || parsed < 0) {
-                          return 'dialogs.invalid_number'.tr();
+                        final parsed = int.tryParse(raw);
+                        if (parsed == null ||
+                            parsed < _minPeriods ||
+                            parsed > _maxPeriods) {
+                          return 'installments.validation_invalid_periods'.tr();
                         }
                         return null;
                       },
                     ),
+                    const SizedBox(height: 14),
+                    _SectionLabel('installments.paid_periods'.tr()),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        IconButton.outlined(
+                          tooltip: '-',
+                          onPressed: (!_saving && _paidPeriods > 0)
+                              ? () => setState(() => _paidPeriods--)
+                              : null,
+                          icon: const Icon(Icons.remove),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: Text(
+                              '$_paidPeriods',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton.outlined(
+                          tooltip: '+',
+                          onPressed: (!_saving && _paidPeriods < _maxPaidPeriods)
+                              ? () => setState(() => _paidPeriods++)
+                              : null,
+                          icon: const Icon(Icons.add),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'installments.paid_periods_hint'.tr(),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    _SectionLabel('installments.fee_mode'.tr()),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final mode in InstallmentFeeMode.values)
+                          ChoiceChip(
+                            label: Text(_feeModeLabel(mode)),
+                            selected: _feeMode == mode,
+                            onSelected: _saving
+                                ? null
+                                : (_) => setState(() => _feeMode = mode),
+                          ),
+                      ],
+                    ),
+                    if (_feeMode != InstallmentFeeMode.interestFree) ...[
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: _feeCtrl,
+                        enabled: !_saving,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: _feeMode == InstallmentFeeMode.monthlyRate
+                              ? 'installments.fee_monthly_rate'.tr()
+                              : _feeMode == InstallmentFeeMode.totalFee
+                              ? 'installments.total_fee_label'.tr()
+                              : 'installments.fee_per_period'.tr(),
+                          hintText: _feeMode == InstallmentFeeMode.monthlyRate
+                              ? 'installments.rate_percent_hint'.tr()
+                              : 'installments.fee_amount_hint'.tr(),
+                          prefixText:
+                              _feeMode == InstallmentFeeMode.monthlyRate ||
+                                  symbol.isEmpty
+                              ? null
+                              : '$symbol ',
+                          suffixText: _feeMode == InstallmentFeeMode.monthlyRate
+                              ? '%'
+                              : null,
+                          border: const OutlineInputBorder(),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                        validator: (value) {
+                          final raw = (value ?? '').trim();
+                          if (raw.isEmpty) return null;
+                          final parsed = _parseNumber(raw);
+                          if (parsed == null || parsed < 0) {
+                            return 'dialogs.invalid_number'.tr();
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: _feeFreePeriodsCtrl,
+                        enabled: !_saving,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: 'installments.fee_free_periods_label'.tr(),
+                          hintText: 'installments.fee_free_periods_hint'.tr(),
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ],
                   ],
                   const SizedBox(height: 16),
                   _DateTile(
@@ -792,6 +1089,43 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
                             }
                           },
                   ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<int>(
+                    initialValue: _billingDay ?? 0,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: 'installments.billing_day_label'.tr(),
+                      border: const OutlineInputBorder(),
+                    ),
+                    items: [
+                      DropdownMenuItem<int>(
+                        value: 0,
+                        child: Text('installments.billing_day_none'.tr()),
+                      ),
+                      for (var day = 1; day <= 31; day++)
+                        DropdownMenuItem<int>(
+                          value: day,
+                          child: Text(
+                            'installments.billing_day_value'.tr(
+                              args: ['$day'],
+                            ),
+                          ),
+                        ),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) {
+                            setState(() {
+                              _billingDay = (value == null || value == 0)
+                                  ? null
+                                  : value;
+                            });
+                          },
+                  ),
+                  if (billingCycleText != null) ...[
+                    const SizedBox(height: 8),
+                    _buildBillingCycleChip(theme, cs, billingCycleText),
+                  ],
                   const SizedBox(height: 16),
                   _SectionLabel('installments.reminder_label'.tr()),
                   const SizedBox(height: 8),
@@ -867,18 +1201,20 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
                           ? null
                           : (value) => setState(() => _recordUpfront = value),
                     ),
-                  const SizedBox(height: 16),
-                  _PreviewCard(
-                    symbol: symbol,
-                    principal: principal,
-                    totalFee: draftPlan.totalFee,
-                    periodAmount: periodAmount,
-                    firstPeriodAmount: firstPeriodAmount,
-                    showFirstPeriod: showFirstPeriod,
-                    apr: apr,
-                    interestFree: interestFree,
-                    payoffText: payoffText,
-                  ),
+                  if (!isCustomMode) ...[
+                    const SizedBox(height: 16),
+                    _PreviewCard(
+                      symbol: symbol,
+                      principal: principal,
+                      totalFee: draftPlan.totalFee,
+                      periodAmount: periodAmount,
+                      firstPeriodAmount: firstPeriodAmount,
+                      showFirstPeriod: showFirstPeriod,
+                      apr: apr,
+                      interestFree: interestFree,
+                      payoffText: payoffText,
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   FilledButton(
                     onPressed: _saving ? null : _save,
@@ -914,6 +1250,136 @@ class _InstallmentFormSheetState extends ConsumerState<InstallmentFormSheet> {
         color: selected ? color : cs.outline.withValues(alpha: 0.4),
       ),
       onSelected: _saving ? null : (_) => _onProviderChanged(type),
+    );
+  }
+
+  String? _buildBillingCycleText(InstallmentPlan plan, DateFormat format) {
+    final cycle = billingCycleForSchedule(
+      plan,
+      InstallmentSchedule(
+        id: 'preview',
+        planId: plan.id,
+        periodIndex: 1,
+        dueDate: advanceMonthClamped(_firstDueDate, 0, _repaymentDay),
+        principalAmount: 0,
+        feeAmount: 0,
+      ),
+    );
+    if (cycle == null) return null;
+    return '${format.format(cycle.start)}–${format.format(cycle.end)}';
+  }
+
+  Widget _buildBillingCycleChip(
+    ThemeData theme,
+    ColorScheme cs,
+    String cycle,
+  ) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: cs.secondaryContainer.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.receipt_long_outlined,
+              size: 16,
+              color: cs.onSecondaryContainer,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                'installments.billing_cycle_label'.tr(args: [cycle]),
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: cs.onSecondaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCustomAmountRow(
+    String symbol,
+    int index,
+    DateFormat monthFormat,
+  ) {
+    final controller = _customAmountCtrls[index];
+    final dueDate = advanceMonthClamped(_firstDueDate, index, _repaymentDay);
+    final monthLabel = monthFormat.format(dueDate);
+    final canRemove = _customAmountCtrls.length > 1 && !_saving;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: TextFormField(
+            key: ObjectKey(controller),
+            controller: controller,
+            enabled: !_saving,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: monthLabel,
+              prefixText: symbol.isEmpty ? null : '$symbol ',
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+            onChanged: (_) => setState(() {}),
+            validator: (value) {
+              final parsed = _parseNumber(value ?? '');
+              if (parsed == null || parsed <= 0) {
+                return 'installments.validation_invalid_amount'.tr();
+              }
+              return null;
+            },
+          ),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+          onPressed: canRemove ? () => _removeCustomAmountRow(index) : null,
+          icon: const Icon(Icons.delete_outline),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCustomSummaryPill(ThemeData theme, ColorScheme cs, String text) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: cs.primaryContainer.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.payments_outlined,
+              size: 16,
+              color: cs.onPrimaryContainer,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                text,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: cs.onPrimaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1184,6 +1650,69 @@ class _PreviewCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _BatchPasteDialog extends StatefulWidget {
+  const _BatchPasteDialog();
+
+  @override
+  State<_BatchPasteDialog> createState() => _BatchPasteDialogState();
+}
+
+class _BatchPasteDialogState extends State<_BatchPasteDialog> {
+  final _controller = TextEditingController();
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final parsed = parseCustomPeriodAmounts(_controller.text);
+    if (parsed.isEmpty) {
+      setState(() {
+        _errorText = 'installments.validation_invalid_amount'.tr();
+      });
+      return;
+    }
+    Navigator.of(context).pop(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      title: Text('installments.batch_paste_title'.tr()),
+      content: TextField(
+        controller: _controller,
+        maxLines: 5,
+        minLines: 3,
+        keyboardType: TextInputType.multiline,
+        onChanged: (_) {
+          if (_errorText != null) {
+            setState(() => _errorText = null);
+          }
+        },
+        decoration: InputDecoration(
+          hintText: 'installments.batch_paste_hint'.tr(),
+          border: const OutlineInputBorder(),
+          errorText: _errorText,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('dialogs.cancel'.tr()),
+        ),
+        FilledButton(
+          onPressed: _confirm,
+          child: Text('common.confirm'.tr()),
+        ),
+      ],
     );
   }
 }

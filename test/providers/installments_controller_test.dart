@@ -551,4 +551,247 @@ void main() {
     await h.controller.sweepDesktopReminders();
     expect(h.notifications.shown, hasLength(shownCount));
   });
+
+  test('createPlan with custom period amounts builds matching schedules', () async {
+    final h = await loaded();
+    final created = await h.controller.createPlan(
+      plan: _plan(
+        id: 'custom-amounts',
+        title: 'Custom',
+        totalPrincipal: 999,
+        totalFee: 55,
+        totalPeriods: 5,
+      ),
+      customPeriodAmounts: const [138.83, 138.74, 121.49],
+    );
+
+    expect(created.plan.totalPrincipal, 399.06);
+    expect(created.plan.totalFee, 0.0);
+    expect(created.plan.totalPeriods, 3);
+    expect(created.plan.feeMode, InstallmentFeeMode.interestFree);
+    expect(created.plan.feeFreePeriods, 0);
+    expect(created.plan.status, InstallmentPlanStatus.active);
+    expect(
+      created.schedules.map((s) => s.periodIndex).toList(),
+      [1, 2, 3],
+    );
+    expect(
+      created.schedules.map((s) => s.principalAmount).toList(),
+      [138.83, 138.74, 121.49],
+    );
+    expect(created.schedules.every((s) => s.feeAmount == 0), isTrue);
+    expect(created.schedules.map((s) => s.dueDate).toList(), [
+      DateTime(2026, 2, 10),
+      DateTime(2026, 3, 10),
+      DateTime(2026, 4, 10),
+    ]);
+
+    final stored = (await h.db.getAllInstallmentPlans()).single;
+    expect(stored.totalPrincipal, 399.06);
+    expect(stored.totalFee, 0.0);
+    expect(stored.totalPeriods, 3);
+  });
+
+  test('partial payments accumulate and undo deletes every linked row', () async {
+    final h = await loaded();
+    final created = await h.controller.createPlan(
+      plan: _plan(id: 'partial', totalPrincipal: 100, totalPeriods: 1),
+    );
+    final scheduleId = created.schedules.single.id;
+
+    await h.controller.recordPartialPayment(
+      'partial',
+      scheduleId,
+      amount: 40,
+      paidDate: DateTime(2026, 2, 12),
+    );
+    var item = h.plans.singleWhere((entry) => entry.plan.id == 'partial');
+    var schedule = item.schedules.single;
+    expect(schedule.status, InstallmentScheduleStatus.pending);
+    expect(schedule.paidAmount, 40);
+    expect(schedule.remainingAmount, 60);
+    expect(schedule.isPartiallyPaid, isTrue);
+    final firstRows = h.transactions
+        .where((tx) => tx.installmentPlanId == 'partial')
+        .toList();
+    expect(firstRows, hasLength(1));
+    expect(firstRows.single.amount, 40);
+    final firstTxId = firstRows.single.id;
+    expect(schedule.transactionId, firstTxId);
+
+    await h.controller.recordPartialPayment(
+      'partial',
+      scheduleId,
+      amount: 60,
+      paidDate: DateTime(2026, 2, 13),
+    );
+    item = h.plans.singleWhere((entry) => entry.plan.id == 'partial');
+    schedule = item.schedules.single;
+    expect(schedule.status, InstallmentScheduleStatus.paid);
+    expect(schedule.paidAmount, 100);
+    expect(schedule.remainingAmount, 0);
+    expect(schedule.isPartiallyPaid, isFalse);
+    final secondRows = h.transactions
+        .where((tx) => tx.installmentPlanId == 'partial')
+        .toList();
+    expect(secondRows, hasLength(2));
+    expect(secondRows.map((tx) => tx.amount).toSet(), {40.0, 60.0});
+    final secondTxId = secondRows.singleWhere((tx) => tx.id != firstTxId).id;
+    expect(schedule.transactionId, isNotNull);
+    final linkedIds = schedule.transactionId!.split(',');
+    expect(linkedIds, hasLength(2));
+    expect(linkedIds, containsAll(<String>[firstTxId, secondTxId]));
+    expect(item.plan.status, InstallmentPlanStatus.completed);
+
+    await h.controller.undoPeriodPaid('partial', scheduleId);
+    item = h.plans.singleWhere((entry) => entry.plan.id == 'partial');
+    schedule = item.schedules.single;
+    expect(item.plan.status, InstallmentPlanStatus.active);
+    expect(schedule.status, InstallmentScheduleStatus.pending);
+    expect(schedule.paidAmount, 0);
+    expect(schedule.isPartiallyPaid, isFalse);
+    expect(schedule.paidDate, isNull);
+    expect(schedule.transactionId, isNull);
+    expect(schedule.remainingAmount, 100);
+    expect(
+      h.transactions.where((tx) => tx.installmentPlanId == 'partial'),
+      isEmpty,
+    );
+    expect(
+      (await h.db.getAll()).where((tx) => tx.installmentPlanId == 'partial'),
+      isEmpty,
+    );
+    final storedSchedule = (await h.db.getAllInstallmentSchedules()).single;
+    expect(storedSchedule.status, InstallmentScheduleStatus.pending);
+    expect(storedSchedule.paidAmount, 0);
+    expect(storedSchedule.transactionId, isNull);
+  });
+
+  test('updateScheduleEntry recomputes totals and auto-pays covered periods', () async {
+    final h = await loaded();
+    final created = await h.controller.createPlan(
+      plan: _plan(id: 'edit-schedule', totalFee: 30),
+    );
+    final firstId = created.schedules[0].id;
+    final secondId = created.schedules[1].id;
+
+    await h.controller.updateScheduleEntry(
+      'edit-schedule',
+      firstId,
+      principalAmount: 150,
+      feeAmount: 20,
+      dueDate: DateTime(2026, 2, 20),
+    );
+    var item = h.plans.singleWhere((entry) => entry.plan.id == 'edit-schedule');
+    expect(item.plan.totalPrincipal, 350);
+    expect(item.plan.totalFee, 40);
+    var edited = item.schedules.singleWhere((s) => s.id == firstId);
+    expect(edited.principalAmount, 150);
+    expect(edited.feeAmount, 20);
+    expect(edited.dueDate, DateTime(2026, 2, 20));
+
+    h.container.invalidate(installmentsControllerProvider);
+    var reloaded = await h.container.read(
+      installmentsControllerProvider.future,
+    );
+    item = reloaded.singleWhere((entry) => entry.plan.id == 'edit-schedule');
+    expect(item.plan.totalPrincipal, 350);
+    expect(item.plan.totalFee, 40);
+    edited = item.schedules.singleWhere((s) => s.id == firstId);
+    expect(edited.principalAmount, 150);
+    expect(edited.feeAmount, 20);
+    expect(edited.dueDate, DateTime(2026, 2, 20));
+
+    await h.controller.recordPartialPayment(
+      'edit-schedule',
+      secondId,
+      amount: 40,
+      paidDate: DateTime(2026, 3, 5),
+    );
+    item = h.plans.singleWhere((entry) => entry.plan.id == 'edit-schedule');
+    var second = item.schedules.singleWhere((s) => s.id == secondId);
+    expect(second.isPartiallyPaid, isTrue);
+    expect(second.paidAmount, 40);
+
+    await h.controller.updateScheduleEntry(
+      'edit-schedule',
+      secondId,
+      principalAmount: 40,
+      feeAmount: 0,
+      dueDate: DateTime(2026, 3, 18),
+    );
+    item = h.plans.singleWhere((entry) => entry.plan.id == 'edit-schedule');
+    second = item.schedules.singleWhere((s) => s.id == secondId);
+    expect(second.status, InstallmentScheduleStatus.paid);
+    expect(second.paidAmount, 40);
+    expect(second.remainingAmount, 0);
+    expect(second.dueDate, DateTime(2026, 3, 18));
+    expect(item.plan.totalPrincipal, 290);
+    expect(item.plan.totalFee, 30);
+
+    h.container.invalidate(installmentsControllerProvider);
+    reloaded = await h.container.read(installmentsControllerProvider.future);
+    item = reloaded.singleWhere((entry) => entry.plan.id == 'edit-schedule');
+    expect(item.plan.totalPrincipal, 290);
+    expect(item.plan.totalFee, 30);
+    final stored = item.schedules.singleWhere((s) => s.id == secondId);
+    expect(stored.principalAmount, 40);
+    expect(stored.feeAmount, 0);
+    expect(stored.status, InstallmentScheduleStatus.paid);
+    expect(stored.paidAmount, 40);
+    expect(stored.dueDate, DateTime(2026, 3, 18));
+  });
+
+  test('updatePlanDetails persists edits and clears billing day', () async {
+    final h = await loaded();
+    await h.controller.createPlan(
+      plan: _plan(
+        id: 'details',
+        title: 'Old',
+      ).copyWith(billingDay: 5, note: 'initial'),
+    );
+
+    await h.controller.updatePlanDetails(
+      'details',
+      title: '  New Title  ',
+      billingDay: 15,
+      repaymentDay: 20,
+      note: 'updated note',
+    );
+    var item = h.plans.singleWhere((entry) => entry.plan.id == 'details');
+    expect(item.plan.title, 'New Title');
+    expect(item.plan.billingDay, 15);
+    expect(item.plan.repaymentDay, 20);
+    expect(item.plan.note, 'updated note');
+
+    h.container.invalidate(installmentsControllerProvider);
+    var reloaded = await h.container.read(
+      installmentsControllerProvider.future,
+    );
+    item = reloaded.singleWhere((entry) => entry.plan.id == 'details');
+    expect(item.plan.title, 'New Title');
+    expect(item.plan.billingDay, 15);
+    expect(item.plan.repaymentDay, 20);
+    expect(item.plan.note, 'updated note');
+
+    await h.controller.updatePlanDetails('details', clearBillingDay: true);
+    item = h.plans.singleWhere((entry) => entry.plan.id == 'details');
+    expect(item.plan.billingDay, isNull);
+    expect(item.plan.title, 'New Title');
+    expect(item.plan.repaymentDay, 20);
+    expect(item.plan.note, 'updated note');
+
+    h.container.invalidate(installmentsControllerProvider);
+    reloaded = await h.container.read(installmentsControllerProvider.future);
+    item = reloaded.singleWhere((entry) => entry.plan.id == 'details');
+    expect(item.plan.billingDay, isNull);
+    expect(item.plan.title, 'New Title');
+    expect(item.plan.repaymentDay, 20);
+    expect(item.plan.note, 'updated note');
+    final stored = (await h.db.getAllInstallmentPlans()).single;
+    expect(stored.billingDay, isNull);
+    expect(stored.title, 'New Title');
+    expect(stored.repaymentDay, 20);
+    expect(stored.note, 'updated note');
+  });
 }

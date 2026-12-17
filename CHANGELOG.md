@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.4+87] - 2026-12-17
+
+### 中文
+
+* **按月待还总览与阶梯不等额分期（对标花呗 / 京东白条）：**
+  * 「分期账单」新增**「按月账单 | 按计划」**切换，顶部同时展示**本月待还、下月待还、全部待还**三项核心金额；下方支持**待还账单 / 历史账单**分栏与按年份分组（如 `2026年` / `2027年`）展示每月待还总额，展开即可一键还清或部分还款。
+  * 新建账单分期新增**「逐月自定义（总账单）」**模式，支持逐月输入、复制上月、**批量粘贴**每月不等额金额并实时合计，轻松录入花呗/白条多笔分期叠加后的阶梯账单。
+* **完善金融细节与灵活还款：**
+  * 新增可选**账单日 / 出账日**（自动换算并展示记账周期如 `11.12–12.11` 与「已出账 / 累计中 / 未出账」状态）及**前 N 期免服务费**（例如前 8 期服务费全免，后 N 期起计费）。
+  * 支持每期**部分还款**与一键回滚（自动记录并精准清理全部关联流水），以及随时修改分期计划名称/账单日和单期金额/到期日。
+* **桌面端系统托盘与关闭选项（Windows）：**
+  * 点击窗口关闭按钮支持选择**「隐藏到系统托盘（保留后台到期提醒）」**或**「直接退出程序」**并可记住选择；可在「设置 → 关闭窗口行为」随时更改，托盘支持左键呼出与右键打开/退出菜单。
+
+### English
+
+* **Monthly bill overview & unequal stepped schedules (Huabei / Baitiao style):**
+  * Added a **Monthly Bills | By Plan** switcher inside Installments along with a 3-metric header (**Due This Month**, **Due Next Month**, **Total Remaining**), Upcoming/History sub-tabs, and year-grouped monthly cards (`2026`, `2027`, etc.) with inline repayment actions.
+  * Added **Custom Monthly** bill creation with inline editing, Repeat Last Month, and **Batch Paste** to effortlessly track stepped monthly installment totals.
+* **Statement cycles, fee-free initial periods, partial payments & editing:**
+  * Added optional **Statement Day** (calculating billing cycles and `Billed` / `Accumulating` / `Unbilled` badges) and **Fee-Free Initial Periods** (e.g., 0 fee for the first N periods).
+  * Added **Partial Payments** (with full rollback of multiple linked transactions) and inline editing for plan details and individual schedule amounts/dates.
+* **Windows System Tray & Close-to-Tray Option:**
+  * Closing the Windows app now lets you **Hide to System Tray** (keeping reminders active) or **Exit**, with an optional "Remember my choice" checkbox and a dedicated **Settings → Window Close Behavior** selector.
+
 ## [2.3.3+86] - 2026-12-16
 
 ### 中文

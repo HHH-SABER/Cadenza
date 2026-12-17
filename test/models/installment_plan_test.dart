@@ -12,12 +12,14 @@ InstallmentPlan _buildPlan({
   double totalPrincipal = 300.0,
   double downPayment = 0.0,
   double totalFee = 0.0,
+  int feeFreePeriods = 0,
   InstallmentFeeMode feeMode = InstallmentFeeMode.totalFee,
   double? monthlyRate,
   int totalPeriods = 3,
   DateTime? purchaseDate,
   DateTime? firstDueDate,
   int repaymentDay = 10,
+  int? billingDay,
   InstallmentAccountingMode accountingMode =
       InstallmentAccountingMode.perPeriodFull,
   List<int> reminderLeadDays = const <int>[],
@@ -37,12 +39,14 @@ InstallmentPlan _buildPlan({
     totalPrincipal: totalPrincipal,
     downPayment: downPayment,
     totalFee: totalFee,
+    feeFreePeriods: feeFreePeriods,
     feeMode: feeMode,
     monthlyRate: monthlyRate,
     totalPeriods: totalPeriods,
     purchaseDate: purchasedAt,
     firstDueDate: firstDueDate ?? purchasedAt,
     repaymentDay: repaymentDay,
+    billingDay: billingDay,
     accountingMode: accountingMode,
     reminderLeadDays: reminderLeadDays,
     status: status,
@@ -430,12 +434,14 @@ void main() {
         'total_principal',
         'down_payment',
         'total_fee',
+        'fee_free_periods',
         'fee_mode',
         'monthly_rate',
         'total_periods',
         'purchase_date',
         'first_due_date',
         'repayment_day',
+        'billing_day',
         'accounting_mode',
         'reminder_lead_days',
         'status',
@@ -446,6 +452,8 @@ void main() {
       expect(map['purchase_date'], DateTime(2026, 1, 10).toIso8601String());
       expect(map['first_due_date'], DateTime(2026, 2, 10).toIso8601String());
       expect(map['repayment_day'], 10);
+      expect(map['billing_day'], isNull);
+      expect(map['fee_free_periods'], 0);
       expect(map['created_at'], original.createdAt.toIso8601String());
 
       final restored = InstallmentPlan.fromMap(map);
@@ -493,6 +501,7 @@ void main() {
         dueDate: DateTime(2026, 2, 28),
         principalAmount: 33.33,
         feeAmount: 3.33,
+        paidAmount: 36.66,
         status: InstallmentScheduleStatus.paid,
         paidDate: DateTime(2026, 2, 27),
         transactionId: 'tx-1',
@@ -506,12 +515,14 @@ void main() {
         'due_date',
         'principal_amount',
         'fee_amount',
+        'paid_amount',
         'status',
         'paid_date',
         'transaction_id',
       ]);
       expect(map['due_date'], DateTime(2026, 2, 28).toIso8601String());
       expect(map['paid_date'], DateTime(2026, 2, 27).toIso8601String());
+      expect(map['paid_amount'], 36.66);
 
       final restored = InstallmentSchedule.fromMap(map);
       expect(restored, original);
@@ -590,10 +601,667 @@ void main() {
       expect(overview.totalRemainingFee, closeTo(20.0, 1e-9));
       expect(overview.totalRemainingAmount, closeTo(1120.0, 1e-9));
       expect(overview.thisMonthDueAmount, closeTo(560.0, 1e-9));
+      expect(overview.nextMonthDueAmount, closeTo(560.0, 1e-9));
       expect(overview.activePlanCount, 4);
       expect(overview.overdueCount, 2);
       expect(overview.dueSoonCount, 1);
       expect(overview.missingRateCount, 1);
     });
+
+    test('InstallmentPlan 新增 billingDay 与 feeFreePeriods 的序列化及 copyWith', () {
+      final plan = _buildPlan(
+        billingDay: 11,
+        feeFreePeriods: 2,
+      );
+      final map = plan.toMap();
+      expect(map['billing_day'], 11);
+      expect(map['fee_free_periods'], 2);
+
+      final restored = InstallmentPlan.fromMap(map);
+      expect(restored, plan);
+      expect(restored.billingDay, 11);
+      expect(restored.feeFreePeriods, 2);
+
+      final changed = plan.copyWith(billingDay: 25, feeFreePeriods: 3);
+      expect(changed.billingDay, 25);
+      expect(changed.feeFreePeriods, 3);
+
+      final cleared = changed.copyWith(clearBillingDay: true);
+      expect(cleared.billingDay, isNull);
+      expect(cleared.feeFreePeriods, 3);
+
+      final kept = changed.copyWith(providerName: '新名称');
+      expect(kept.billingDay, 25);
+      expect(kept.feeFreePeriods, 3);
+
+      final legacy = Map<String, Object?>.from(map)
+        ..remove('billing_day')
+        ..remove('fee_free_periods');
+      final legacyRestored = InstallmentPlan.fromMap(legacy);
+      expect(legacyRestored.billingDay, isNull);
+      expect(legacyRestored.feeFreePeriods, 0);
+    });
+
+    test('InstallmentSchedule 新增 paidAmount 的序列化往返', () {
+      final schedule = InstallmentSchedule(
+        id: 'sch-paid',
+        planId: 'plan-1',
+        periodIndex: 1,
+        dueDate: DateTime(2026, 2, 10),
+        principalAmount: 100,
+        feeAmount: 10,
+        paidAmount: 30,
+      );
+      final map = schedule.toMap();
+      expect(map['paid_amount'], 30);
+      final restored = InstallmentSchedule.fromMap(map);
+      expect(restored, schedule);
+      expect(restored.paidAmount, 30);
+
+      final legacy = Map<String, Object?>.from(map)..remove('paid_amount');
+      final legacyRestored = InstallmentSchedule.fromMap(legacy);
+      expect(legacyRestored.paidAmount, 0.0);
+    });
+  });
+
+  group('免服务费与逐月不等额账单', () {
+    test('feeFreePeriods 使前 N 期免手续费并按剩余收费期数计算总费率', () {
+      expect(
+        computeTotalFee(
+          principal: 12000,
+          periods: 12,
+          feeMode: InstallmentFeeMode.monthlyRate,
+          monthlyRatePercent: 0.6,
+          feeFreePeriods: 8,
+        ),
+        288.0,
+      );
+      expect(
+        computeTotalFee(
+          principal: 12000,
+          periods: 12,
+          feeMode: InstallmentFeeMode.perPeriodFee,
+          inputFee: 72,
+          feeFreePeriods: 8,
+        ),
+        288.0,
+      );
+      expect(
+        computeTotalFee(
+          principal: 12000,
+          periods: 12,
+          feeMode: InstallmentFeeMode.totalFee,
+          inputFee: 288,
+          feeFreePeriods: 8,
+        ),
+        288.0,
+      );
+      expect(
+        computeTotalFee(
+          principal: 12000,
+          periods: 12,
+          feeMode: InstallmentFeeMode.interestFree,
+          inputFee: 120,
+          feeFreePeriods: 8,
+        ),
+        0.0,
+      );
+      expect(
+        computeTotalFee(
+          principal: 12000,
+          periods: 12,
+          feeMode: InstallmentFeeMode.monthlyRate,
+          monthlyRatePercent: 0.6,
+          feeFreePeriods: 20,
+        ),
+        0.0,
+      );
+
+      final plan = _buildPlan(
+        totalPrincipal: 12000,
+        totalFee: 288,
+        totalPeriods: 12,
+        feeFreePeriods: 8,
+        firstDueDate: DateTime(2026, 1, 10),
+      );
+      final schedules = generateInstallmentSchedules(
+        plan: plan,
+        initialPaidCount: 2,
+      );
+      expect(schedules, hasLength(12));
+      for (var i = 0; i < 8; i++) {
+        expect(schedules[i].principalAmount, 1000.0);
+        expect(schedules[i].feeAmount, 0.0);
+      }
+      for (var i = 8; i < 12; i++) {
+        expect(schedules[i].feeAmount, 72.0);
+      }
+      expect(schedules[0].isPaid, isTrue);
+      expect(schedules[0].paidAmount, 1000.0);
+      expect(schedules[1].isPaid, isTrue);
+      expect(schedules[1].paidAmount, 1000.0);
+      expect(schedules[2].isPending, isTrue);
+      expect(schedules[2].paidAmount, 0.0);
+      final feeSum = schedules.fold<double>(
+        0,
+        (sum, schedule) => sum + schedule.feeAmount,
+      );
+      expect(feeSum, closeTo(288.0, 1e-9));
+
+      final remainderPlan = _buildPlan(
+        totalPrincipal: 100,
+        totalFee: 10.01,
+        feeFreePeriods: 1,
+        firstDueDate: DateTime(2026, 1, 31),
+        repaymentDay: 31,
+      );
+      final remainderSchedules = generateInstallmentSchedules(
+        plan: remainderPlan,
+      );
+      expect(
+        remainderSchedules.map((schedule) => schedule.feeAmount).toList(),
+        [0.0, 5.01, 5.0],
+      );
+      final remainderSum = remainderSchedules.fold<double>(
+        0,
+        (sum, schedule) => sum + schedule.feeAmount,
+      );
+      expect(remainderSum, closeTo(10.01, 1e-9));
+    });
+
+    test('parseCustomPeriodAmounts 支持多分隔符、币种符号与过滤非法值', () {
+      const raw = '''
+50, 50，50; 50 50\t50
+50 50
+70，70,70;70 70 70
+70 70
+110;110,110，110 110
+¥123.12元
+''';
+      final amounts = parseCustomPeriodAmounts(raw);
+      expect(amounts, hasLength(22));
+      expect(amounts.sublist(0, 8), everyElement(50.0));
+      expect(amounts.sublist(8, 16), everyElement(70.0));
+      expect(amounts.sublist(16, 21), everyElement(110.0));
+      expect(amounts.last, 123.12);
+      final sum = amounts.fold<double>(0, (total, value) => total + value);
+      expect(sum, closeTo(1633.12, 1e-9));
+
+      expect(parseCustomPeriodAmounts(''), isEmpty);
+      expect(parseCustomPeriodAmounts('   \n\t '), isEmpty);
+      expect(
+        parseCustomPeriodAmounts(r'0, -12, abc, ¥100元, 12.345, NaN, $5'),
+        [100.0, 12.35, 5.0],
+      );
+      expect(
+        parseCustomPeriodAmounts('￥50；60，70'),
+        [50.0, 60.0, 70.0],
+      );
+    });
+
+    test('generateCustomSchedules 生成京东白条 22 期阶梯账单并合计 1633.12', () {
+      const raw = '''
+50, 50，50; 50 50\t50
+50 50
+70，70,70;70 70 70
+70 70
+110;110,110，110 110
+¥123.12元
+''';
+      final amounts = parseCustomPeriodAmounts(raw);
+      final plan = _buildPlan(
+        id: 'baitiao-22',
+        providerType: InstallmentProviderType.baitiao,
+        providerName: '京东白条',
+        totalPrincipal: 1633.12,
+        totalFee: 0,
+        totalPeriods: 22,
+        firstDueDate: DateTime(2026, 1, 22),
+        repaymentDay: 22,
+      );
+      final schedules = generateCustomSchedules(
+        plan: plan,
+        periodAmounts: amounts,
+        initialPaidCount: 2,
+      );
+
+      expect(schedules, hasLength(22));
+      expect(
+        schedules.map((schedule) => schedule.periodIndex).toList(),
+        List<int>.generate(22, (index) => index + 1),
+      );
+      expect(schedules.first.dueDate, DateTime(2026, 1, 22));
+      expect(schedules.last.dueDate, DateTime(2027, 10, 22));
+      final principalSum = schedules.fold<double>(
+        0,
+        (total, schedule) => total + schedule.principalAmount,
+      );
+      expect(principalSum, closeTo(1633.12, 1e-9));
+
+      for (final schedule in schedules) {
+        expect(schedule.planId, 'baitiao-22');
+        expect(schedule.feeAmount, 0.0);
+        expect(schedule.totalAmount, schedule.principalAmount);
+      }
+      for (var i = 0; i < 2; i++) {
+        final schedule = schedules[i];
+        expect(schedule.isPaid, isTrue);
+        expect(schedule.paidDate, schedule.dueDate);
+        expect(schedule.paidAmount, schedule.principalAmount);
+        expect(schedule.remainingAmount, 0.0);
+      }
+      for (var i = 2; i < 22; i++) {
+        final schedule = schedules[i];
+        expect(schedule.isPending, isTrue);
+        expect(schedule.paidDate, isNull);
+        expect(schedule.paidAmount, 0.0);
+        expect(schedule.remainingAmount, schedule.principalAmount);
+      }
+    });
+  });
+
+  group('部分还款、出账周期与按月分组', () {
+    test('paidAmount 部分还款时剩余本息精确守恒', () {
+      final base = InstallmentSchedule(
+        id: 's1',
+        planId: 'p1',
+        periodIndex: 1,
+        dueDate: DateTime(2026, 12, 10),
+        principalAmount: 100,
+        feeAmount: 10,
+      );
+      expect(base.totalAmount, 110.0);
+      expect(base.effectivePaidAmount, 0.0);
+      expect(base.remainingAmount, 110.0);
+      expect(base.remainingPrincipal, 100.0);
+      expect(base.remainingFee, 10.0);
+      expect(base.isPartiallyPaid, isFalse);
+
+      final partial = base.copyWith(paidAmount: 30);
+      expect(partial.effectivePaidAmount, 30.0);
+      expect(partial.remainingAmount, 80.0);
+      expect(partial.remainingPrincipal, 80.0);
+      expect(partial.remainingFee, 0.0);
+      expect(partial.isPartiallyPaid, isTrue);
+      expect(
+        _round2Value(partial.remainingPrincipal + partial.remainingFee),
+        partial.remainingAmount,
+      );
+
+      final feeOnly = base.copyWith(paidAmount: 6);
+      expect(feeOnly.effectivePaidAmount, 6.0);
+      expect(feeOnly.remainingAmount, 104.0);
+      expect(feeOnly.remainingPrincipal, 100.0);
+      expect(feeOnly.remainingFee, 4.0);
+      expect(feeOnly.isPartiallyPaid, isTrue);
+      expect(
+        _round2Value(feeOnly.remainingPrincipal + feeOnly.remainingFee),
+        feeOnly.remainingAmount,
+      );
+
+      final over = base.copyWith(paidAmount: 150);
+      expect(over.effectivePaidAmount, 110.0);
+      expect(over.remainingAmount, 0.0);
+      expect(over.remainingPrincipal, 0.0);
+      expect(over.remainingFee, 0.0);
+
+      final negative = base.copyWith(paidAmount: -5);
+      expect(negative.effectivePaidAmount, 0.0);
+      expect(negative.remainingAmount, 110.0);
+      expect(negative.isPartiallyPaid, isFalse);
+
+      final paidFallback = base.copyWith(
+        status: InstallmentScheduleStatus.paid,
+        paidDate: base.dueDate,
+      );
+      expect(paidFallback.effectivePaidAmount, 110.0);
+      expect(paidFallback.remainingAmount, 0.0);
+      expect(paidFallback.remainingPrincipal, 0.0);
+      expect(paidFallback.remainingFee, 0.0);
+      expect(paidFallback.isPartiallyPaid, isFalse);
+
+      final paidWithAmount = paidFallback.copyWith(paidAmount: 108);
+      expect(paidWithAmount.effectivePaidAmount, 108.0);
+      expect(paidWithAmount.remainingAmount, 0.0);
+
+      final waived = base.copyWith(
+        status: InstallmentScheduleStatus.waived,
+        paidAmount: 30,
+      );
+      expect(waived.effectivePaidAmount, 0.0);
+      expect(waived.remainingAmount, 0.0);
+      expect(waived.remainingPrincipal, 0.0);
+      expect(waived.remainingFee, 0.0);
+      expect(waived.isPartiallyPaid, isFalse);
+    });
+
+    test('InstallmentPlanWithSchedules 与 summarizeInstallments 计入部分还款和次月应还', () {
+      final today = DateTime(2026, 12, 15);
+
+      final planA = _buildPlan(
+        id: 'plan-a',
+        currency: 'CNY',
+        totalPrincipal: 300,
+        totalFee: 30,
+        firstDueDate: DateTime(2026, 12, 10),
+      );
+      final baseSchedulesA = generateInstallmentSchedules(plan: planA);
+      final schedulesA = [
+        baseSchedulesA[0].copyWith(paidAmount: 40),
+        baseSchedulesA[1].copyWith(paidAmount: 4),
+        baseSchedulesA[2],
+      ];
+      final wrapperA = InstallmentPlanWithSchedules(
+        plan: planA,
+        schedules: schedulesA,
+      );
+      expect(wrapperA.remainingPrincipal, 270.0);
+      expect(wrapperA.remainingFee, 16.0);
+      expect(wrapperA.remainingTotal, 286.0);
+      expect(
+        _round2Value(wrapperA.remainingPrincipal + wrapperA.remainingFee),
+        wrapperA.remainingTotal,
+      );
+
+      final planB = _buildPlan(
+        id: 'plan-b',
+        currency: 'CNY',
+        totalPrincipal: 200,
+        totalFee: 0,
+        totalPeriods: 1,
+        firstDueDate: DateTime(2027, 1, 20),
+        repaymentDay: 20,
+      );
+      final planC = _buildPlan(
+        id: 'plan-c',
+        currency: 'USD',
+        totalPrincipal: 20,
+        totalFee: 0,
+        totalPeriods: 1,
+        firstDueDate: DateTime(2027, 1, 5),
+        repaymentDay: 5,
+      );
+
+      double? toMain(double amount, String? currency) {
+        if (currency == null || currency == 'CNY') return amount;
+        if (currency == 'USD') return amount * 7.0;
+        return null;
+      }
+
+      final overview = summarizeInstallments(
+        plans: [
+          wrapperA,
+          InstallmentPlanWithSchedules(
+            plan: planB,
+            schedules: generateInstallmentSchedules(plan: planB),
+          ),
+          InstallmentPlanWithSchedules(
+            plan: planC,
+            schedules: generateInstallmentSchedules(plan: planC),
+          ),
+        ],
+        today: today,
+        toMain: toMain,
+      );
+
+      expect(overview.totalRemainingPrincipal, closeTo(610.0, 1e-9));
+      expect(overview.totalRemainingFee, closeTo(16.0, 1e-9));
+      expect(overview.totalRemainingAmount, closeTo(626.0, 1e-9));
+      expect(overview.thisMonthDueAmount, closeTo(70.0, 1e-9));
+      expect(overview.nextMonthDueAmount, closeTo(446.0, 1e-9));
+      expect(overview.activePlanCount, 3);
+      expect(overview.overdueCount, 1);
+      expect(overview.missingRateCount, 0);
+    });
+
+    test('billingCycleForSchedule 与三种出账状态判断', () {
+      final plan = _buildPlan(
+        firstDueDate: DateTime(2026, 12, 21),
+        repaymentDay: 21,
+        billingDay: 11,
+      );
+      final schedule = InstallmentSchedule(
+        id: 'bill-1',
+        planId: plan.id,
+        periodIndex: 1,
+        dueDate: DateTime(2026, 12, 21),
+        principalAmount: 100,
+        feeAmount: 0,
+      );
+      final cycle = billingCycleForSchedule(plan, schedule);
+      expect(cycle, isNotNull);
+      expect(cycle!.start, DateTime(2026, 11, 12));
+      expect(cycle.end, DateTime(2026, 12, 11));
+
+      expect(
+        scheduleBillingStatus(plan, schedule, DateTime(2026, 11, 11)),
+        ScheduleBillingStatus.unbilled,
+      );
+      expect(
+        scheduleBillingStatus(plan, schedule, DateTime(2026, 11, 12)),
+        ScheduleBillingStatus.accumulating,
+      );
+      expect(
+        scheduleBillingStatus(plan, schedule, DateTime(2026, 12, 10, 23, 59)),
+        ScheduleBillingStatus.accumulating,
+      );
+      expect(
+        scheduleBillingStatus(plan, schedule, DateTime(2026, 12, 11)),
+        ScheduleBillingStatus.billed,
+      );
+      expect(
+        scheduleBillingStatus(plan, schedule, DateTime(2026, 12, 21)),
+        ScheduleBillingStatus.billed,
+      );
+
+      final crossMonthPlan = _buildPlan(billingDay: 25);
+      final crossCycle = billingCycleForSchedule(
+        crossMonthPlan,
+        schedule.copyWith(dueDate: DateTime(2026, 2, 10)),
+      );
+      expect(crossCycle!.start, DateTime(2025, 12, 26));
+      expect(crossCycle.end, DateTime(2026, 1, 25));
+
+      final monthEndPlan = _buildPlan(billingDay: 31);
+      final febCycle = billingCycleForSchedule(
+        monthEndPlan,
+        schedule.copyWith(dueDate: DateTime(2026, 3, 10)),
+      );
+      expect(febCycle!.start, DateTime(2026, 2));
+      expect(febCycle.end, DateTime(2026, 2, 28));
+
+      final unbilledPlan = _buildPlan();
+      expect(billingCycleForSchedule(unbilledPlan, schedule), isNull);
+      expect(
+        scheduleBillingStatus(unbilledPlan, schedule, DateTime(2026, 12)),
+        isNull,
+      );
+    });
+
+    test('groupInstallmentsByMonth 待还月升序与已结清月降序分组', () {
+      final today = DateTime(2026, 12, 17);
+
+      final planA = _buildPlan(
+        id: 'plan-a',
+        totalPrincipal: 300,
+        totalFee: 30,
+        firstDueDate: DateTime(2026, 11, 10),
+      );
+      final generatedA = generateInstallmentSchedules(
+        plan: planA,
+        initialPaidCount: 1,
+      );
+      final schedulesA = [
+        generatedA[0],
+        generatedA[1].copyWith(paidAmount: 30),
+        generatedA[2],
+      ];
+
+      final planB = _buildPlan(
+        id: 'plan-b',
+        providerType: InstallmentProviderType.baitiao,
+        providerName: '京东白条',
+        totalPrincipal: 200,
+        totalFee: 0,
+        totalPeriods: 2,
+        firstDueDate: DateTime(2026, 12, 10),
+      );
+      final planUsd = _buildPlan(
+        id: 'plan-usd',
+        currency: 'USD',
+        totalPrincipal: 10,
+        totalFee: 0,
+        totalPeriods: 1,
+        firstDueDate: DateTime(2027, 2, 15),
+        repaymentDay: 15,
+      );
+      final planEur = _buildPlan(
+        id: 'plan-eur',
+        currency: 'EUR',
+        totalPrincipal: 50,
+        totalFee: 0,
+        totalPeriods: 1,
+        firstDueDate: DateTime(2027, 2, 5),
+        repaymentDay: 5,
+      );
+      final planWaived = _buildPlan(
+        id: 'plan-waived',
+        totalPrincipal: 88,
+        totalFee: 0,
+        totalPeriods: 1,
+        firstDueDate: DateTime(2026, 12, 15),
+        repaymentDay: 15,
+      );
+      final planSettled = _buildPlan(
+        id: 'plan-settled',
+        totalPrincipal: 66,
+        totalFee: 0,
+        totalPeriods: 1,
+        firstDueDate: DateTime(2026, 10, 5),
+        repaymentDay: 5,
+      );
+
+      double? toMain(double amount, String? currency) {
+        if (currency == null || currency == 'CNY') return amount;
+        if (currency == 'USD') return amount * 7.0;
+        return null;
+      }
+
+      final plans = [
+        InstallmentPlanWithSchedules(plan: planA, schedules: schedulesA),
+        InstallmentPlanWithSchedules(
+          plan: planB,
+          schedules: generateInstallmentSchedules(plan: planB),
+        ),
+        InstallmentPlanWithSchedules(
+          plan: planUsd,
+          schedules: generateInstallmentSchedules(plan: planUsd),
+        ),
+        InstallmentPlanWithSchedules(
+          plan: planEur,
+          schedules: generateInstallmentSchedules(plan: planEur),
+        ),
+        InstallmentPlanWithSchedules(
+          plan: planWaived,
+          schedules: generateInstallmentSchedules(plan: planWaived)
+              .map(
+                (schedule) => schedule.copyWith(
+                  status: InstallmentScheduleStatus.waived,
+                ),
+              )
+              .toList(),
+        ),
+        InstallmentPlanWithSchedules(
+          plan: planSettled,
+          schedules: generateInstallmentSchedules(
+            plan: planSettled,
+            initialPaidCount: 1,
+          ),
+        ),
+      ];
+
+      final pendingGroups = groupInstallmentsByMonth(
+        plans: plans,
+        today: today,
+        toMain: toMain,
+      );
+      expect(
+        pendingGroups
+            .map(
+              (group) =>
+                  '${group.year}-${group.month.toString().padLeft(2, '0')}',
+            )
+            .toList(),
+        ['2026-12', '2027-01', '2027-02'],
+      );
+
+      final december = pendingGroups[0];
+      expect(
+        december.entries.map((entry) => entry.plan.id).toList(),
+        ['plan-b', 'plan-a'],
+      );
+      expect(december.totalDue, 210.0);
+      expect(december.remainingDue, 180.0);
+      expect(december.paidTotal, 30.0);
+      expect(december.earliestDueDate, DateTime(2026, 12, 10));
+      expect(december.hasOverdue, isTrue);
+      expect(december.allSettled, isFalse);
+
+      final january = pendingGroups[1];
+      expect(
+        january.entries.map((entry) => entry.plan.id).toList(),
+        ['plan-b', 'plan-a'],
+      );
+      expect(january.totalDue, 210.0);
+      expect(january.remainingDue, 210.0);
+      expect(january.paidTotal, 0.0);
+      expect(january.earliestDueDate, DateTime(2027, 1, 10));
+      expect(january.hasOverdue, isFalse);
+      expect(january.allSettled, isFalse);
+
+      final february = pendingGroups[2];
+      expect(
+        february.entries.map((entry) => entry.plan.id).toList(),
+        ['plan-eur', 'plan-usd'],
+      );
+      expect(february.totalDue, 120.0);
+      expect(february.remainingDue, 120.0);
+      expect(february.paidTotal, 0.0);
+      expect(february.earliestDueDate, DateTime(2027, 2, 5));
+      expect(february.hasOverdue, isFalse);
+      expect(february.allSettled, isFalse);
+
+      final settledGroups = groupInstallmentsByMonth(
+        plans: plans,
+        today: today,
+        toMain: toMain,
+        settledOnly: true,
+      );
+      expect(
+        settledGroups
+            .map((group) => '${group.year}-${group.month}')
+            .toList(),
+        ['2026-11', '2026-10'],
+      );
+      final november = settledGroups[0];
+      expect(november.entries.single.plan.id, 'plan-a');
+      expect(november.totalDue, 110.0);
+      expect(november.remainingDue, 0.0);
+      expect(november.paidTotal, 110.0);
+      expect(november.earliestDueDate, DateTime(2026, 11, 10));
+      expect(november.hasOverdue, isFalse);
+      expect(november.allSettled, isTrue);
+
+      final october = settledGroups[1];
+      expect(october.entries.single.plan.id, 'plan-settled');
+      expect(october.totalDue, 66.0);
+      expect(october.remainingDue, 0.0);
+      expect(october.paidTotal, 66.0);
+      expect(october.earliestDueDate, DateTime(2026, 10, 5));
+      expect(october.hasOverdue, isFalse);
+      expect(october.allSettled, isTrue);
+    });
   });
 }
+
+double _round2Value(double value) => (value * 100 + 1e-9).round() / 100;

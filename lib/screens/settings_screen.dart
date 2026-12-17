@@ -17,6 +17,7 @@ import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
 import '../providers/webdav_sync_provider.dart';
 import '../services/app_icon_service.dart';
+import '../services/desktop_tray_service.dart';
 import '../services/live_activity_service.dart';
 import '../utils/app_name.dart';
 import '../utils/app_theme.dart';
@@ -162,6 +163,10 @@ class SettingsScreen extends HookConsumerWidget {
             children: [_AppLockTile(enabled: settings.appLock)],
           ),
           const SizedBox(height: 24),
+          if (DesktopTrayService.instance.isSupported) ...[
+            const _DesktopTraySettingTile(),
+            const SizedBox(height: 24),
+          ],
           _SettingsSection(
             title: 'settings.notifications_title'.tr(),
             children: [
@@ -954,6 +959,97 @@ class _SettingsTile extends StatelessWidget {
       ),
     );
   }
+}
+
+class _DesktopTraySettingTile extends ConsumerWidget {
+  const _DesktopTraySettingTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final closeBehavior =
+        ref.watch(desktopCloseBehaviorProvider).value ??
+        DesktopCloseBehavior.ask;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Theme.of(context).colorScheme.surfaceContainer,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(
+            color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
+          ),
+        ),
+        child: ListTile(
+          leading: const Icon(Icons.desktop_windows_outlined),
+          title: Text('desktop_tray.setting_title'.tr()),
+          subtitle: Text(
+            switch (closeBehavior) {
+              DesktopCloseBehavior.ask => 'desktop_tray.mode_ask'.tr(),
+              DesktopCloseBehavior.tray => 'desktop_tray.mode_tray'.tr(),
+              DesktopCloseBehavior.exit => 'desktop_tray.mode_exit'.tr(),
+            },
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 8,
+          ),
+          onTap: () => _showDesktopCloseBehaviorDialog(
+            context,
+            ref,
+            closeBehavior,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void _showDesktopCloseBehaviorDialog(
+  BuildContext context,
+  WidgetRef ref,
+  DesktopCloseBehavior current,
+) {
+  unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text('desktop_tray.setting_title'.tr()),
+        children: [
+          RadioGroup<DesktopCloseBehavior>(
+            groupValue: current,
+            onChanged: (selected) {
+              if (selected == null) return;
+              Navigator.of(dialogContext).pop();
+              unawaited(
+                ref
+                    .read(desktopCloseBehaviorProvider.notifier)
+                    .setBehavior(selected),
+              );
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RadioListTile<DesktopCloseBehavior>(
+                  value: DesktopCloseBehavior.ask,
+                  title: Text('desktop_tray.mode_ask'.tr()),
+                ),
+                RadioListTile<DesktopCloseBehavior>(
+                  value: DesktopCloseBehavior.tray,
+                  title: Text('desktop_tray.mode_tray'.tr()),
+                ),
+                RadioListTile<DesktopCloseBehavior>(
+                  value: DesktopCloseBehavior.exit,
+                  title: Text('desktop_tray.mode_exit'.tr()),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _WebDavSyncTile extends ConsumerWidget {

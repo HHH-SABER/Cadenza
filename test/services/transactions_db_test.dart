@@ -430,6 +430,176 @@ void main() {
     await dir.delete(recursive: true);
   });
 
+  test('migrates a v4 database to v5 and keeps existing rows', () async {
+    final dir = await Directory.systemTemp.createTemp('tx-migration-v5');
+    final path = p.join(dir.path, 'transactions.db');
+    final v4 = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 4,
+        onCreate: (db, version) async {
+          await db.execute('''
+            CREATE TABLE transactions (
+              id TEXT PRIMARY KEY,
+              amount REAL NOT NULL,
+              type TEXT NOT NULL,
+              category TEXT NOT NULL,
+              date TEXT NOT NULL,
+              note TEXT NOT NULL DEFAULT '',
+              currency TEXT,
+              fx_rate_at_charge REAL,
+              fx_base_currency TEXT,
+              installment_plan_id TEXT
+            )
+          ''');
+          await db.execute(
+            'CREATE INDEX idx_transactions_date ON transactions(date DESC)',
+          );
+          await db.execute('''
+            CREATE TABLE installment_plans (
+              id TEXT PRIMARY KEY,
+              kind TEXT NOT NULL,
+              provider_type TEXT NOT NULL,
+              provider_name TEXT NOT NULL,
+              title TEXT NOT NULL,
+              category TEXT NOT NULL,
+              currency TEXT,
+              total_principal REAL NOT NULL,
+              down_payment REAL NOT NULL,
+              total_fee REAL NOT NULL,
+              fee_mode TEXT NOT NULL,
+              monthly_rate REAL,
+              total_periods INTEGER NOT NULL,
+              purchase_date TEXT NOT NULL,
+              first_due_date TEXT NOT NULL,
+              repayment_day INTEGER NOT NULL,
+              accounting_mode TEXT NOT NULL,
+              reminder_lead_days TEXT NOT NULL,
+              status TEXT NOT NULL,
+              note TEXT NOT NULL,
+              created_at TEXT NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE installment_schedules (
+              id TEXT PRIMARY KEY,
+              plan_id TEXT NOT NULL,
+              period_index INTEGER NOT NULL,
+              due_date TEXT NOT NULL,
+              principal_amount REAL NOT NULL,
+              fee_amount REAL NOT NULL,
+              status TEXT NOT NULL,
+              paid_date TEXT,
+              transaction_id TEXT
+            )
+          ''');
+          await db.execute(
+            'CREATE INDEX idx_installment_schedules_plan_id '
+            'ON installment_schedules(plan_id, period_index)',
+          );
+          await db.execute(
+            'CREATE INDEX idx_installment_schedules_due_date '
+            'ON installment_schedules(due_date)',
+          );
+        },
+      ),
+    );
+    await v4.insert('transactions', {
+      'id': 'v4-tx',
+      'amount': 612.0,
+      'type': 'expense',
+      'category': 'shopping',
+      'date': DateTime(2026, 12, 1, 10).toIso8601String(),
+      'note': 'v4 row',
+      'installment_plan_id': 'plan-v4-legacy',
+    });
+    await v4.insert('installment_plans', {
+      'id': 'plan-v4-legacy',
+      'kind': 'purchase',
+      'provider_type': 'huabei',
+      'provider_name': 'Huabei',
+      'title': 'Legacy Phone',
+      'category': 'shopping',
+      'currency': 'cny',
+      'total_principal': 1200.0,
+      'down_payment': 0.0,
+      'total_fee': 24.0,
+      'fee_mode': 'per_period_fee',
+      'monthly_rate': null,
+      'total_periods': 2,
+      'purchase_date': DateTime(2026, 12).toIso8601String(),
+      'first_due_date': DateTime(2027, 1, 10).toIso8601String(),
+      'repayment_day': 10,
+      'accounting_mode': 'per_period_full',
+      'reminder_lead_days': '1,3',
+      'status': 'active',
+      'note': 'legacy plan',
+      'created_at': DateTime(2026, 12, 1, 9).toIso8601String(),
+    });
+    await v4.insert('installment_schedules', {
+      'id': 'plan-v4-legacy-1',
+      'plan_id': 'plan-v4-legacy',
+      'period_index': 1,
+      'due_date': DateTime(2027, 1, 10).toIso8601String(),
+      'principal_amount': 600.0,
+      'fee_amount': 12.0,
+      'status': 'pending',
+      'paid_date': null,
+      'transaction_id': null,
+    });
+    await v4.close();
+
+    final db = TransactionsDb(dbPath: path, factory: databaseFactoryFfi);
+    await db.open();
+
+    final legacyPlan = (await db.getAllInstallmentPlans()).single;
+    expect(legacyPlan.id, 'plan-v4-legacy');
+    expect(legacyPlan.title, 'Legacy Phone');
+    expect(legacyPlan.note, 'legacy plan');
+    expect(legacyPlan.totalPrincipal, 1200);
+    expect(legacyPlan.billingDay, isNull);
+    expect(legacyPlan.feeFreePeriods, 0);
+
+    final legacySchedule = (await db.getAllInstallmentSchedules()).single;
+    expect(legacySchedule.id, 'plan-v4-legacy-1');
+    expect(legacySchedule.planId, 'plan-v4-legacy');
+    expect(legacySchedule.principalAmount, 600);
+    expect(legacySchedule.feeAmount, 12);
+    expect(legacySchedule.paidAmount, 0.0);
+
+    final legacyTx = (await db.getAll()).single;
+    expect(legacyTx.id, 'v4-tx');
+    expect(legacyTx.installmentPlanId, 'plan-v4-legacy');
+
+    final newPlan = _buildPlan(
+      id: 'plan-v5',
+      createdAt: DateTime(2026, 12, 12, 9),
+    ).copyWith(billingDay: 11, feeFreePeriods: 8);
+    final newSchedule = _buildSchedule(
+      id: 'plan-v5-1',
+      planId: newPlan.id,
+      periodIndex: 1,
+      dueDate: DateTime(2027, 1, 10),
+    ).copyWith(paidAmount: 30.5);
+    await db.insertInstallmentPlanWithSchedules(newPlan, [newSchedule]);
+
+    final plans = await db.getAllInstallmentPlans();
+    final storedPlan = plans.firstWhere((plan) => plan.id == newPlan.id);
+    expect(storedPlan, newPlan);
+    expect(storedPlan.billingDay, 11);
+    expect(storedPlan.feeFreePeriods, 8);
+
+    final schedules = await db.getAllInstallmentSchedules();
+    final storedSchedule = schedules.firstWhere(
+      (schedule) => schedule.id == newSchedule.id,
+    );
+    expect(storedSchedule, newSchedule);
+    expect(storedSchedule.paidAmount, 30.5);
+
+    await db.close();
+    await dir.delete(recursive: true);
+  });
+
   test('installment plans and schedules support CRUD', () async {
     final db = TransactionsDb(
       dbPath: inMemoryDatabasePath,
