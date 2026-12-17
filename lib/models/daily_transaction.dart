@@ -55,6 +55,7 @@ class DailyTransaction {
     this.currency,
     this.fxRateAtCharge,
     this.fxBaseCurrency,
+    this.installmentPlanId,
   });
 
   factory DailyTransaction.fromMap(Map<String, Object?> map) {
@@ -69,6 +70,7 @@ class DailyTransaction {
       currency: Currency.fromCode(map['currency'] as String?),
       fxRateAtCharge: (map['fx_rate_at_charge'] as num?)?.toDouble(),
       fxBaseCurrency: Currency.fromCode(map['fx_base_currency'] as String?),
+      installmentPlanId: map['installment_plan_id'] as String?,
     );
   }
 
@@ -98,6 +100,10 @@ class DailyTransaction {
   /// frozen; null on legacy rows, where the rate is read as main-relative
   /// for backwards compatibility.
   final Currency? fxBaseCurrency;
+
+  /// Id of the installment plan this transaction was generated from, or null
+  /// for ordinary transactions.
+  final String? installmentPlanId;
 
   /// [amount] in [main], or null when the charge-time rate is missing.
   ///
@@ -130,6 +136,7 @@ class DailyTransaction {
     'currency': currency?.name,
     'fx_rate_at_charge': fxRateAtCharge,
     'fx_base_currency': fxBaseCurrency?.name,
+    'installment_plan_id': installmentPlanId,
   };
 
   DailyTransaction copyWith({
@@ -142,6 +149,7 @@ class DailyTransaction {
     Currency? currency,
     double? fxRateAtCharge,
     Currency? fxBaseCurrency,
+    String? installmentPlanId,
   }) => DailyTransaction(
     id: id ?? this.id,
     amount: amount ?? this.amount,
@@ -152,6 +160,7 @@ class DailyTransaction {
     currency: currency ?? this.currency,
     fxRateAtCharge: fxRateAtCharge ?? this.fxRateAtCharge,
     fxBaseCurrency: fxBaseCurrency ?? this.fxBaseCurrency,
+    installmentPlanId: installmentPlanId ?? this.installmentPlanId,
   );
 
   /// Copy with the charge-time rate replaced; null clears it, which
@@ -168,6 +177,7 @@ class DailyTransaction {
         currency: currency,
         fxRateAtCharge: rate,
         fxBaseCurrency: baseCurrency,
+        installmentPlanId: installmentPlanId,
       );
 
   @override
@@ -182,7 +192,8 @@ class DailyTransaction {
           other.note == note &&
           other.currency == currency &&
           other.fxRateAtCharge == fxRateAtCharge &&
-          other.fxBaseCurrency == fxBaseCurrency;
+          other.fxBaseCurrency == fxBaseCurrency &&
+          other.installmentPlanId == installmentPlanId;
 
   @override
   int get hashCode => Object.hash(
@@ -195,6 +206,7 @@ class DailyTransaction {
     currency,
     fxRateAtCharge,
     fxBaseCurrency,
+    installmentPlanId,
   );
 }
 

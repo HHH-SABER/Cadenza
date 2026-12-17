@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/daily_transaction.dart';
+import '../models/installment_plan.dart';
 
 class TransactionsDb {
   TransactionsDb({String? dbPath, DatabaseFactory? factory})
@@ -9,7 +10,10 @@ class TransactionsDb {
       _factory = factory;
 
   static const tableName = 'transactions';
+  static const installmentPlansTable = 'installment_plans';
+  static const installmentSchedulesTable = 'installment_schedules';
   static const dbFileName = 'transactions.db';
+  static const _dbVersion = 4;
 
   final String? _dbPath;
   final DatabaseFactory? _factory;
@@ -28,7 +32,7 @@ class TransactionsDb {
     _db = await dbFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: _dbVersion,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE $tableName (
@@ -40,12 +44,14 @@ class TransactionsDb {
               note TEXT NOT NULL DEFAULT '',
               currency TEXT,
               fx_rate_at_charge REAL,
-              fx_base_currency TEXT
+              fx_base_currency TEXT,
+              installment_plan_id TEXT
             )
           ''');
           await db.execute(
             'CREATE INDEX idx_transactions_date ON $tableName(date DESC)',
           );
+          await _createInstallmentTables(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
@@ -59,8 +65,63 @@ class TransactionsDb {
               'ALTER TABLE $tableName ADD COLUMN fx_base_currency TEXT',
             );
           }
+          if (oldVersion < 4) {
+            await db.execute(
+              'ALTER TABLE $tableName ADD COLUMN installment_plan_id TEXT',
+            );
+            await _createInstallmentTables(db);
+          }
         },
       ),
+    );
+  }
+
+  static Future<void> _createInstallmentTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $installmentPlansTable (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        provider_type TEXT NOT NULL,
+        provider_name TEXT NOT NULL,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL,
+        currency TEXT,
+        total_principal REAL NOT NULL,
+        down_payment REAL NOT NULL,
+        total_fee REAL NOT NULL,
+        fee_mode TEXT NOT NULL,
+        monthly_rate REAL,
+        total_periods INTEGER NOT NULL,
+        purchase_date TEXT NOT NULL,
+        first_due_date TEXT NOT NULL,
+        repayment_day INTEGER NOT NULL,
+        accounting_mode TEXT NOT NULL,
+        reminder_lead_days TEXT NOT NULL,
+        status TEXT NOT NULL,
+        note TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $installmentSchedulesTable (
+        id TEXT PRIMARY KEY,
+        plan_id TEXT NOT NULL,
+        period_index INTEGER NOT NULL,
+        due_date TEXT NOT NULL,
+        principal_amount REAL NOT NULL,
+        fee_amount REAL NOT NULL,
+        status TEXT NOT NULL,
+        paid_date TEXT,
+        transaction_id TEXT
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_installment_schedules_plan_id '
+      'ON $installmentSchedulesTable(plan_id, period_index)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_installment_schedules_due_date '
+      'ON $installmentSchedulesTable(due_date)',
     );
   }
 
@@ -100,5 +161,122 @@ class TransactionsDb {
   Future<void> delete(String id) async {
     final db = await _ensureOpen();
     await db.delete(tableName, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<List<InstallmentPlan>> getAllInstallmentPlans() async {
+    final db = await _ensureOpen();
+    final rows = await db.query(
+      installmentPlansTable,
+      orderBy: 'created_at DESC',
+    );
+    return rows.map(InstallmentPlan.fromMap).toList();
+  }
+
+  Future<List<InstallmentSchedule>> getAllInstallmentSchedules() async {
+    final db = await _ensureOpen();
+    final rows = await db.query(
+      installmentSchedulesTable,
+      orderBy: 'plan_id ASC, period_index ASC',
+    );
+    return rows.map(InstallmentSchedule.fromMap).toList();
+  }
+
+  Future<void> insertInstallmentPlanWithSchedules(
+    InstallmentPlan plan,
+    List<InstallmentSchedule> schedules,
+  ) async {
+    final db = await _ensureOpen();
+    await db.transaction((txn) async {
+      await txn.insert(
+        installmentPlansTable,
+        plan.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      final batch = txn.batch();
+      for (final schedule in schedules) {
+        batch.insert(
+          installmentSchedulesTable,
+          schedule.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  Future<void> updateInstallmentPlan(InstallmentPlan plan) async {
+    final db = await _ensureOpen();
+    await db.update(
+      installmentPlansTable,
+      plan.toMap(),
+      where: 'id = ?',
+      whereArgs: [plan.id],
+    );
+  }
+
+  Future<void> updateInstallmentSchedule(InstallmentSchedule schedule) async {
+    final db = await _ensureOpen();
+    await db.update(
+      installmentSchedulesTable,
+      schedule.toMap(),
+      where: 'id = ?',
+      whereArgs: [schedule.id],
+    );
+  }
+
+  Future<void> updateInstallmentPlanAndSchedules(
+    InstallmentPlan plan,
+    List<InstallmentSchedule> schedules,
+  ) async {
+    final db = await _ensureOpen();
+    await db.transaction((txn) async {
+      await txn.update(
+        installmentPlansTable,
+        plan.toMap(),
+        where: 'id = ?',
+        whereArgs: [plan.id],
+      );
+      for (final schedule in schedules) {
+        await txn.update(
+          installmentSchedulesTable,
+          schedule.toMap(),
+          where: 'id = ?',
+          whereArgs: [schedule.id],
+        );
+      }
+    });
+  }
+
+  Future<void> deleteInstallmentPlan(
+    String planId, {
+    bool deleteLinkedTransactions = false,
+  }) async {
+    final db = await _ensureOpen();
+    await db.transaction((txn) async {
+      await txn.delete(
+        installmentSchedulesTable,
+        where: 'plan_id = ?',
+        whereArgs: [planId],
+      );
+      await txn.delete(
+        installmentPlansTable,
+        where: 'id = ?',
+        whereArgs: [planId],
+      );
+      if (deleteLinkedTransactions) {
+        await txn.delete(
+          tableName,
+          where: 'installment_plan_id = ?',
+          whereArgs: [planId],
+        );
+      } else {
+        await txn.update(
+          tableName,
+          {'installment_plan_id': null},
+          where: 'installment_plan_id = ?',
+          whereArgs: [planId],
+        );
+      }
+    });
   }
 }

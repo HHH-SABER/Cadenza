@@ -348,7 +348,7 @@ class SubsController extends _$SubsController {
       try {
         final s = await settings;
         final fireMinutes = s?.reminderMinutes ?? defaultReminderMinutes;
-        await service.cancelAllNotifications();
+        await service.cancelNotificationsInRange(0, 9999);
         for (final r in planReminders(
           list,
           DateTime.now(),

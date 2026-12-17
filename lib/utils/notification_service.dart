@@ -58,6 +58,10 @@ abstract class NotificationService {
   Future<void> requestExactReminders();
 
   Future<void> cancelNotification(int id);
+
+  /// Cancels every pending notification whose ID falls within
+  /// `[minId, maxId]`, leaving notifications outside the range untouched.
+  Future<void> cancelNotificationsInRange(int minId, int maxId);
   Future<void> cancelAllNotifications();
 }
 
@@ -306,8 +310,24 @@ class LocalNotificationService implements NotificationService {
 
   @override
   Future<void> cancelNotification(int id) async {
-    if (!_isMobile) return;
+    if (!_isSupported) return;
     await flutterLocalNotificationsPlugin.cancel(id: id);
+  }
+
+  @override
+  Future<void> cancelNotificationsInRange(int minId, int maxId) async {
+    if (!_isSupported) return;
+    try {
+      final pending = await flutterLocalNotificationsPlugin
+          .pendingNotificationRequests();
+      for (final req in pending) {
+        if (req.id >= minId && req.id <= maxId) {
+          await flutterLocalNotificationsPlugin.cancel(id: req.id);
+        }
+      }
+    } catch (_) {
+      // Best-effort cleanup: a failing plugin call must not block planning.
+    }
   }
 
   @override

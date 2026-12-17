@@ -14,6 +14,7 @@ import '../models/money.dart';
 import '../models/settings_view_model.dart';
 import '../services/widget_update_service.dart';
 import '../utils/notification_service.dart';
+import 'installments_controller.dart';
 import 'subs_controller.dart';
 
 part 'settings_controller.g.dart';
@@ -221,6 +222,9 @@ class SettingsController extends _$SettingsController {
     state = AsyncData(state.value!.copyWith(reminderMinutes: minutes));
     unawaited(
       ref.read(subsControllerProvider.notifier).scheduleNotifications(),
+    );
+    unawaited(
+      ref.read(installmentsControllerProvider.notifier).scheduleNotifications(),
     );
   }
 

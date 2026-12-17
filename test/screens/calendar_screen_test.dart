@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:cadenza/models/installment_plan.dart';
 import 'package:cadenza/models/settings_view_model.dart';
 import 'package:cadenza/models/sub_slice.dart';
+import 'package:cadenza/providers/installments_controller.dart';
 import 'package:cadenza/providers/settings_controller.dart';
 import 'package:cadenza/providers/subs_controller.dart';
 import 'package:cadenza/screens/calendar_screen.dart';
@@ -47,6 +49,11 @@ class FakeSettingsController extends SettingsController {
       const SettingsViewModel(theme: ThemeMode.light, currency: Currency.try_);
 }
 
+class FakeInstallmentsController extends InstallmentsController {
+  @override
+  Future<List<InstallmentPlanWithSchedules>> build() async => const [];
+}
+
 void main() {
   testWidgets('CalendarScreen renders and shows events', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -56,6 +63,9 @@ void main() {
         overrides: [
           subsControllerProvider.overrideWith(MockSubsController.new),
           settingsControllerProvider.overrideWith(FakeSettingsController.new),
+          installmentsControllerProvider.overrideWith(
+            FakeInstallmentsController.new,
+          ),
         ],
         child: EasyLocalization(
           supportedLocales: const [Locale('en'), Locale('tr')],
@@ -78,7 +88,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify Calendar is present
-    expect(find.byType(TableCalendar<SubSlice>), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is TableCalendar), findsOneWidget);
 
     // Verify Subscription List shows the item (since it's today)
     expect(find.text('Netflix'), findsOneWidget);

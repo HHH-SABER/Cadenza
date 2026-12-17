@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/money.dart';
 import '../providers/exchange_rate_provider.dart';
+import '../providers/installments_controller.dart';
 import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
 import '../providers/wrapped_provider.dart';
@@ -48,7 +49,22 @@ class _AppStartupState extends ConsumerState<AppStartup>
       unawaited(
         ref.read(subsControllerProvider.notifier).sweepDesktopReminders(),
       );
+      unawaited(_syncInstallmentReminders());
     }
+  }
+
+  /// Refreshes installment reminders alongside the subscription hooks: loads
+  /// the plans first so scheduling and the desktop sweep see current data.
+  Future<void> _syncInstallmentReminders() async {
+    final notifier = ref.read(installmentsControllerProvider.notifier);
+    try {
+      await ref.read(installmentsControllerProvider.future);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    unawaited(notifier.scheduleNotifications());
+    unawaited(notifier.sweepDesktopReminders());
   }
 
   @override
@@ -87,6 +103,7 @@ class _AppStartupState extends ConsumerState<AppStartup>
                     .sweepDesktopReminders(),
               );
             });
+            unawaited(_syncInstallmentReminders());
             // Silent update check on first frame; skipped on web and in
             // tests so existing tests never hit the network.
             if (!kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST')) {

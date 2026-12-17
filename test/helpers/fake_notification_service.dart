@@ -18,6 +18,7 @@ class FakeNotificationService implements NotificationService {
       >[];
   final shown = <({int id, String body})>[];
   int cancelAllCount = 0;
+  int cancelRangeCalls = 0;
   int permissionRequests = 0;
 
   /// Emit here to simulate a "Paid" tap on a notification.
@@ -68,6 +69,12 @@ class FakeNotificationService implements NotificationService {
 
   @override
   Future<void> cancelNotification(int id) async {}
+
+  @override
+  Future<void> cancelNotificationsInRange(int minId, int maxId) async {
+    cancelRangeCalls++;
+    scheduled.removeWhere((item) => item.id >= minId && item.id <= maxId);
+  }
 
   @override
   Future<void> cancelAllNotifications() async {

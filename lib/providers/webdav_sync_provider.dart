@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../services/webdav_sync_service.dart';
 import 'brands_provider.dart';
+import 'installments_controller.dart';
 import 'settings_controller.dart';
 import 'subs_controller.dart';
 import 'transactions_controller.dart';
@@ -77,7 +78,8 @@ final Provider<LocalDbSyncHooks> localDbSyncHooksProvider =
             ..invalidate(subsControllerProvider)
             ..invalidate(settingsControllerProvider)
             ..invalidate(brandsProvider)
-            ..invalidate(transactionsControllerProvider);
+            ..invalidate(transactionsControllerProvider)
+            ..invalidate(installmentsControllerProvider);
           try {
             await ref.read(settingsControllerProvider.future);
           } catch (_) {}
@@ -88,11 +90,15 @@ final Provider<LocalDbSyncHooks> localDbSyncHooksProvider =
             await ref.read(transactionsControllerProvider.future);
           } catch (_) {}
           try {
+            await ref.read(installmentsControllerProvider.future);
+          } catch (_) {}
+          try {
             await ref.read(brandsProvider.future);
           } catch (_) {}
         },
         isLocalDataEmpty: () async {
-          // True only when both subscriptions and transactions are empty.
+          // True only when subscriptions, transactions and installment plans
+          // are all empty.
           try {
             final subs = await ref.read(subsControllerProvider.future);
             if (subs.isNotEmpty) return false;
@@ -104,6 +110,14 @@ final Provider<LocalDbSyncHooks> localDbSyncHooksProvider =
               transactionsControllerProvider.future,
             );
             if (transactions.isNotEmpty) return false;
+          } catch (_) {
+            return false;
+          }
+          try {
+            final plans = await ref.read(
+              installmentsControllerProvider.future,
+            );
+            if (plans.isNotEmpty) return false;
           } catch (_) {
             return false;
           }
