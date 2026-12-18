@@ -12,6 +12,7 @@
 #include <string>
 
 #include "win32_window.h"
+#include "ocr_channel.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -42,6 +43,9 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // Method channel used by Dart to read text out of an image (Windows OCR).
+  std::unique_ptr<OcrChannel> ocr_channel_;
 
   // Method channel used by Dart to drive the native tray integration.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>

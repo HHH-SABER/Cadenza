@@ -858,5 +858,28 @@
 		"action_exit": "Exit",
 		"menu_open": "Open Cadenza",
 		"menu_exit": "Exit Cadenza"
+	},
+	"screenshot_import": {
+		"title": "Import from screenshot",
+		"hint": "Pick one or more screenshots of a bill list such as Huabei or JD Baitiao. Text is read on this device; images are never uploaded.",
+		"pick": "Choose screenshots",
+		"recognizing": "Reading…",
+		"unsupported": "This platform cannot read screenshots yet. Use the batch paste field in the form instead.",
+		"empty": "No period was recognized. Try a clearer screenshot or add the rows by hand.",
+		"recognize_failed": "Reading failed: {}",
+		"create_failed": "Could not create the plan: {}",
+		"provider": "Provider",
+		"provider_name": "Provider name",
+		"plan_title": "Plan name",
+		"default_title": "{} total due bill",
+		"due_date": "Due date",
+		"delete": "Remove this period",
+		"add_period": "Add a period",
+		"total": "Recognized total",
+		"detected_total": "Total in screenshot",
+		"total_match": "Matches the total in the screenshot",
+		"total_mismatch": "Does not match the total in the screenshot — please check the amounts",
+		"unparsed": "{} lines could not be read; add them by hand",
+		"create": "Create installment bill"
 	}
 }

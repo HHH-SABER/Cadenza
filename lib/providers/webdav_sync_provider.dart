@@ -79,6 +79,7 @@ final Provider<LocalDbSyncHooks> localDbSyncHooksProvider =
             ..invalidate(settingsControllerProvider)
             ..invalidate(brandsProvider)
             ..invalidate(transactionsControllerProvider)
+            ..invalidate(transactionsInRangeProvider)
             ..invalidate(installmentsControllerProvider);
           try {
             await ref.read(settingsControllerProvider.future);

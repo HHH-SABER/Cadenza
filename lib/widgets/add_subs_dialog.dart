@@ -93,9 +93,12 @@ class AddSubsSheet extends HookConsumerWidget {
       ),
     );
 
-    final settingsAsync = ref.watch(settingsControllerProvider);
-    final settings = settingsAsync.asData?.value;
-    final rateSync = ref.watch(exchangeRateSyncProvider);
+    final settings = ref.watch(
+      settingsControllerProvider.select((s) => s.asData?.value),
+    );
+    final isRefreshingRates = ref.watch(
+      exchangeRateSyncProvider.select((s) => s.isRefreshing),
+    );
     final previewCurrencyState = useState<Currency?>(null);
     final billingCurrency = settings == null
         ? Currency.usd
@@ -757,7 +760,7 @@ class AddSubsSheet extends HookConsumerWidget {
                                         billingCurrency: billingCurrency,
                                         previewCurrency: previewCurrency,
                                         settings: settings,
-                                        isRefreshing: rateSync.isRefreshing,
+                                        isRefreshing: isRefreshingRates,
                                         onCyclePreviewCurrency: () {
                                           previewCurrencyState.value =
                                               nextPreviewCurrency(

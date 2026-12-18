@@ -34,8 +34,12 @@ class EditSubsDialog extends HookConsumerWidget {
 
     final draftSlice = useState<SubSlice>(slice);
     final theme = Theme.of(context);
-    final settings = ref.watch(settingsControllerProvider).asData?.value;
-    final rateSync = ref.watch(exchangeRateSyncProvider);
+    final settings = ref.watch(
+      settingsControllerProvider.select((s) => s.asData?.value),
+    );
+    final isRefreshingRates = ref.watch(
+      exchangeRateSyncProvider.select((s) => s.isRefreshing),
+    );
     final previewCurrencyState = useState<Currency?>(null);
     final billingCurrency = settings == null
         ? Currency.usd
@@ -385,7 +389,7 @@ class EditSubsDialog extends HookConsumerWidget {
                           billingCurrency: billingCurrency,
                           previewCurrency: previewCurrency,
                           settings: settings,
-                          isRefreshing: rateSync.isRefreshing,
+                          isRefreshing: isRefreshingRates,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 8,

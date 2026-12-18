@@ -483,7 +483,9 @@ class _ExchangeRatesSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsControllerProvider).value;
+    final settings = ref.watch(
+      settingsControllerProvider.select((s) => s.value),
+    );
     if (settings == null) return const SizedBox.shrink();
     final rateSync = ref.watch(exchangeRateSyncProvider);
     final theme = Theme.of(context);

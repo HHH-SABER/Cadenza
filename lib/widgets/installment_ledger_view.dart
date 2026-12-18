@@ -13,6 +13,7 @@ import '../providers/settings_controller.dart';
 import '../utils/app_theme.dart';
 import 'installment_detail_sheet.dart';
 import 'installment_form_sheet.dart';
+import 'screenshot_import_sheet.dart';
 
 enum _InstallmentStatusFilter { all, bill, purchase, settled }
 
@@ -706,6 +707,13 @@ class _QuickCreateButtons extends StatelessWidget {
           },
           icon: const Icon(Icons.shopping_bag_outlined),
           label: Text('installments.purchase_title'.tr()),
+        ),
+        FilledButton.tonalIcon(
+          onPressed: () {
+            unawaited(showScreenshotImportSheet(context));
+          },
+          icon: const Icon(Icons.image_search_outlined),
+          label: Text('screenshot_import.title'.tr()),
         ),
       ],
     );

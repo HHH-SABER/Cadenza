@@ -446,7 +446,9 @@ class _CategorySheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final custom =
-        ref.watch(settingsControllerProvider).value?.customCategories ??
+        ref.watch(
+          settingsControllerProvider.select((s) => s.value?.customCategories),
+        ) ??
         const <String>[];
     final all = [...builtInCategories, ...custom];
     return DraggableScrollableSheet(

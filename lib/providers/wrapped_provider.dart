@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/wrapped.dart';
@@ -15,8 +16,10 @@ DateTime clockNow(Ref ref) => DateTime.now();
 WrappedStats? wrappedStats(Ref ref) {
   final now = ref.watch(clockNowProvider);
   if (!isWrappedSeason(now)) return null;
-  final subs = ref.watch(subsControllerProvider).value;
-  final settings = ref.watch(settingsControllerProvider).value;
+  final subs = ref.watch(subsControllerProvider.select((v) => v.value));
+  final settings = ref.watch(
+    settingsControllerProvider.select((v) => v.value),
+  );
   if (subs == null || settings == null) return null;
   return buildWrapped(subs, settings, now);
 }

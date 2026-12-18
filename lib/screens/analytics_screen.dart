@@ -59,7 +59,7 @@ class AnalyticsScreen extends HookConsumerWidget {
     final slicesAsync = ref.watch(subsControllerProvider);
     final settingsAsync = ref.watch(settingsControllerProvider);
     final transactions =
-        ref.watch(transactionsControllerProvider).value ??
+        ref.watch(transactionsControllerProvider.select((v) => v.value)) ??
         const <DailyTransaction>[];
     final period = useState(_Period.month);
     final chartMode = useState(_ChartMode.price);
@@ -68,21 +68,39 @@ class AnalyticsScreen extends HookConsumerWidget {
       wrappedStatsProvider.select((stats) => stats?.year),
     );
 
+    // Sorting, grouping and the ledger summary are the expensive part of this
+    // screen; recompute them only when an input actually changes.
+    final slices = slicesAsync.value;
+    final settings = settingsAsync.value;
+    final data = useMemoized(
+      () => (slices == null || settings == null)
+          ? null
+          : _computeAnalyticsData(
+              slices: slices,
+              transactions: transactions,
+              settings: settings,
+              period: period.value,
+            ),
+      [slices, transactions, settings, period.value],
+    );
+
     return Scaffold(
       appBar: const CadenzaAppBar(),
       body: slicesAsync.when(
         data: (slices) => settingsAsync.when(
-          data: (settings) => _buildBody(
-            slices,
-            transactions,
-            settings,
-            context,
-            ref,
-            period,
-            chartMode,
-            breakdownMode,
-            wrappedYear,
-          ),
+          data: (settings) => data == null
+              ? const Center(child: CircularProgressIndicator())
+              : _buildBody(
+                  slices,
+                  settings,
+                  context,
+                  ref,
+                  period,
+                  chartMode,
+                  breakdownMode,
+                  wrappedYear,
+                  data,
+                ),
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (err, stack) =>
               Center(child: Text('common.error_generic'.tr())),
@@ -93,26 +111,8 @@ class AnalyticsScreen extends HookConsumerWidget {
     );
   }
 
-  (DateTime start, DateTime endExclusive) _txWindow(
-    _Period period,
-    DateTime now,
-  ) {
-    return switch (period) {
-      _Period.month => (
-        DateTime(now.year, now.month),
-        DateTime(now.year, now.month + 1),
-      ),
-      _Period.quarter => (
-        DateTime(now.year, now.month - 2),
-        DateTime(now.year, now.month + 1),
-      ),
-      _Period.year => (DateTime(now.year), DateTime(now.year + 1)),
-    };
-  }
-
   Widget _buildBody(
     List<SubSlice> slices,
-    List<DailyTransaction> transactions,
     SettingsViewModel settings,
     BuildContext context,
     WidgetRef ref,
@@ -120,72 +120,28 @@ class AnalyticsScreen extends HookConsumerWidget {
     ValueNotifier<_ChartMode> chartMode,
     ValueNotifier<_BreakdownMode> breakdownMode,
     int? wrappedYear,
+    _AnalyticsData data,
   ) {
-    if (slices.isEmpty && transactions.isEmpty) {
+    if (slices.isEmpty && !data.hasTransactions) {
       return Center(child: Text('analytics.no_data'.tr()));
     }
 
-    final displayCurrency = settings.effectiveDisplayCurrency;
-    final displaySymbol = displayCurrency.displaySymbol;
-    final rateSync = ref.watch(exchangeRateSyncProvider);
-    final activeRaw = slices.activeOnly;
-    final converted = settings.inDisplay(activeRaw);
-    final sorted = [...converted.subs]
-      ..sort((a, b) => b.monthlyAmount.compareTo(a.monthlyAmount));
-    final multiplier = period.value.multiplier;
-    final total =
-        sorted.fold<double>(0, (a, b) => a + b.monthlyAmount) * multiplier;
-    final now = DateTime.now();
-    final cancelledOnly = slices
-        .where((s) => s.status == SubStatus.cancelled && s.cancelledAt != null)
-        .toList(growable: false);
-    final saved = cancelledOnly.isEmpty
-        ? 0.0
-        : settings
-              .inDisplay(cancelledOnly)
-              .subs
-              .fold<double>(0, (a, b) => a + b.savedSinceCancel(now));
-    final (txStart, txEnd) = _txWindow(period.value, now);
-    final rawTxSummary = summarizeTransactions(
-      transactions,
-      start: txStart,
-      endExclusive: txEnd,
-      amountOf: (tx) => tx.amountInMain(
-        settings.currency,
-        convertBase: settings.rateBetween,
-      ),
+    final displayCurrency = data.displayCurrency;
+    final displaySymbol = data.displaySymbol;
+    final isRefreshingRates = ref.watch(
+      exchangeRateSyncProvider.select((s) => s.isRefreshing),
     );
-    final mainToDisplay = settings.rateBetween(
-      settings.currency,
-      displayCurrency,
-    );
-    final hasTxDisplayRate = mainToDisplay != null;
-    final txScale = mainToDisplay ?? 1.0;
-    final txDisplaySymbol = hasTxDisplayRate
-        ? displaySymbol
-        : settings.currency.displaySymbol;
-    final txSummary = PeriodTransactionSummary(
-      totalExpense: rawTxSummary.totalExpense * txScale,
-      totalIncome: rawTxSummary.totalIncome * txScale,
-      expenseCount: rawTxSummary.expenseCount,
-      incomeCount: rawTxSummary.incomeCount,
-      expenseByCategory: [
-        for (final c in rawTxSummary.expenseByCategory)
-          CategorySpend(
-            category: c.category,
-            amount: c.amount * txScale,
-            count: c.count,
-          ),
-      ],
-      missingRateCount: rawTxSummary.missingRateCount,
-    );
-    final ecoGroups = _groupByEcosystem(activeRaw, settings, multiplier);
-    final currencyExposures = _groupByBillingCurrency(
-      activeRaw,
-      settings,
-      multiplier,
-    );
-    final categoryGroups = _groupByCategory(sorted, multiplier);
+    final sorted = data.sorted;
+    final multiplier = data.multiplier;
+    final total = data.total;
+    final saved = data.saved;
+    final txSummary = data.txSummary;
+    final txDisplaySymbol = data.txDisplaySymbol;
+    final hasTxDisplayRate = data.hasTxDisplayRate;
+    final ecoGroups = data.ecoGroups;
+    final currencyExposures = data.currencyExposures;
+    final categoryGroups = data.categoryGroups;
+    final missingCurrencies = data.missingCurrencies;
 
     return SafeArea(
       bottom: false,
@@ -221,12 +177,12 @@ class AnalyticsScreen extends HookConsumerWidget {
                 const SizedBox(width: 4),
                 IconButton(
                   tooltip: 'rates.refresh_now'.tr(),
-                  onPressed: rateSync.isRefreshing
+                  onPressed: isRefreshingRates
                       ? null
                       : () => ref
                             .read(exchangeRateSyncProvider.notifier)
                             .refresh(force: true),
-                  icon: rateSync.isRefreshing
+                  icon: isRefreshingRates
                       ? const SizedBox(
                           width: 16,
                           height: 16,
@@ -268,10 +224,10 @@ class AnalyticsScreen extends HookConsumerWidget {
                 currency: displaySymbol,
                 totalLabel: period.value.totalLabelKey.tr(),
               ),
-              if (converted.missing.isNotEmpty) ...[
+              if (missingCurrencies.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 _MissingRatesNote(
-                  currencies: converted.missing,
+                  currencies: missingCurrencies,
                   onRefresh: () => ref
                       .read(exchangeRateSyncProvider.notifier)
                       .refresh(force: true),
@@ -475,6 +431,134 @@ class AnalyticsScreen extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// Everything the analytics body needs, computed once per input change.
+class _AnalyticsData {
+  const _AnalyticsData({
+    required this.displayCurrency,
+    required this.displaySymbol,
+    required this.sorted,
+    required this.total,
+    required this.multiplier,
+    required this.saved,
+    required this.missingCurrencies,
+    required this.hasTransactions,
+    required this.txSummary,
+    required this.txDisplaySymbol,
+    required this.hasTxDisplayRate,
+    required this.ecoGroups,
+    required this.currencyExposures,
+    required this.categoryGroups,
+  });
+
+  final Currency displayCurrency;
+  final String displaySymbol;
+  final List<SubSlice> sorted;
+  final double total;
+  final double multiplier;
+  final double saved;
+  final List<Currency> missingCurrencies;
+  final bool hasTransactions;
+  final PeriodTransactionSummary txSummary;
+  final String txDisplaySymbol;
+  final bool hasTxDisplayRate;
+  final List<_EcoGroup> ecoGroups;
+  final List<_CurrencyExposure> currencyExposures;
+  final List<_CategoryGroup> categoryGroups;
+}
+
+(DateTime start, DateTime endExclusive) _txWindow(_Period period, DateTime now) {
+  return switch (period) {
+    _Period.month => (
+      DateTime(now.year, now.month),
+      DateTime(now.year, now.month + 1),
+    ),
+    _Period.quarter => (
+      DateTime(now.year, now.month - 2),
+      DateTime(now.year, now.month + 1),
+    ),
+    _Period.year => (DateTime(now.year), DateTime(now.year + 1)),
+  };
+}
+
+/// Currency conversion, sorting, grouping and the ledger summary for one set
+/// of inputs; kept out of `build` so the screen can memoize it.
+_AnalyticsData _computeAnalyticsData({
+  required List<SubSlice> slices,
+  required List<DailyTransaction> transactions,
+  required SettingsViewModel settings,
+  required _Period period,
+}) {
+  final now = DateTime.now();
+  final displayCurrency = settings.effectiveDisplayCurrency;
+  final displaySymbol = displayCurrency.displaySymbol;
+  final activeRaw = slices.activeOnly;
+  final converted = settings.inDisplay(activeRaw);
+  final sorted = [...converted.subs]
+    ..sort((a, b) => b.monthlyAmount.compareTo(a.monthlyAmount));
+  final multiplier = period.multiplier;
+  final total =
+      sorted.fold<double>(0, (a, b) => a + b.monthlyAmount) * multiplier;
+  final cancelledOnly = slices
+      .where((s) => s.status == SubStatus.cancelled && s.cancelledAt != null)
+      .toList(growable: false);
+  final saved = cancelledOnly.isEmpty
+      ? 0.0
+      : settings
+            .inDisplay(cancelledOnly)
+            .subs
+            .fold<double>(0, (a, b) => a + b.savedSinceCancel(now));
+  final (txStart, txEnd) = _txWindow(period, now);
+  final rawTxSummary = summarizeTransactions(
+    transactions,
+    start: txStart,
+    endExclusive: txEnd,
+    amountOf: (tx) => tx.amountInMain(
+      settings.currency,
+      convertBase: settings.rateBetween,
+    ),
+  );
+  final mainToDisplay = settings.rateBetween(
+    settings.currency,
+    displayCurrency,
+  );
+  final hasTxDisplayRate = mainToDisplay != null;
+  final txScale = mainToDisplay ?? 1.0;
+  final txDisplaySymbol = hasTxDisplayRate
+      ? displaySymbol
+      : settings.currency.displaySymbol;
+  final txSummary = PeriodTransactionSummary(
+    totalExpense: rawTxSummary.totalExpense * txScale,
+    totalIncome: rawTxSummary.totalIncome * txScale,
+    expenseCount: rawTxSummary.expenseCount,
+    incomeCount: rawTxSummary.incomeCount,
+    expenseByCategory: [
+      for (final c in rawTxSummary.expenseByCategory)
+        CategorySpend(
+          category: c.category,
+          amount: c.amount * txScale,
+          count: c.count,
+        ),
+    ],
+    missingRateCount: rawTxSummary.missingRateCount,
+  );
+  return _AnalyticsData(
+    displayCurrency: displayCurrency,
+    displaySymbol: displaySymbol,
+    sorted: sorted,
+    total: total,
+    multiplier: multiplier,
+    saved: saved,
+    missingCurrencies: converted.missing,
+    hasTransactions: transactions.isNotEmpty,
+    txSummary: txSummary,
+    txDisplaySymbol: txDisplaySymbol,
+    hasTxDisplayRate: hasTxDisplayRate,
+    ecoGroups: _groupByEcosystem(activeRaw, settings, multiplier),
+    currencyExposures: _groupByBillingCurrency(activeRaw, settings, multiplier),
+    categoryGroups: _groupByCategory(sorted, multiplier),
+  );
 }
 
 class _FixedVsDailyCard extends StatelessWidget {

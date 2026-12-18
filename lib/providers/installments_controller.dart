@@ -14,6 +14,7 @@ import '../services/transactions_db.dart';
 import '../utils/installment_notification_plan.dart';
 import '../utils/notification_plan.dart';
 import '../utils/notification_service.dart';
+import '../utils/notification_sync.dart';
 import 'settings_controller.dart';
 import 'transactions_controller.dart';
 
@@ -167,6 +168,7 @@ class InstallmentsController
     );
     await db.insert(tx);
     ref.invalidate(transactionsControllerProvider);
+    ref.invalidate(transactionsInRangeProvider);
     await ref.read(transactionsControllerProvider.future);
     return tx.id;
   }
@@ -177,6 +179,7 @@ class InstallmentsController
     bool recordDownPaymentTx = false,
     bool recordUpfrontPurchaseTx = false,
     List<double>? customPeriodAmounts,
+    List<DateTime>? customDueDates,
   }) async {
     final List<InstallmentSchedule> schedules;
     final InstallmentPlan normalizedPlan;
@@ -185,6 +188,7 @@ class InstallmentsController
         plan: plan,
         periodAmounts: customPeriodAmounts,
         initialPaidCount: initialPaidCount,
+        dueDates: customDueDates,
       );
       normalizedPlan = plan.copyWith(
         totalPrincipal: _round2(
@@ -639,6 +643,7 @@ class InstallmentsController
     );
     // Linked rows were either deleted or had their plan id cleared.
     ref.invalidate(transactionsControllerProvider);
+    ref.invalidate(transactionsInRangeProvider);
     await ref.read(transactionsControllerProvider.future);
     _setPlans([
       for (final item in _currentPlans)
@@ -648,6 +653,13 @@ class InstallmentsController
   }
 
   Future<void> _scheduleChain = Future<void>.value();
+
+  /// Installment reminders own their own id range, so a subscription edit
+  /// never touches them.
+  final _notificationSync = NotificationSync(
+    minId: kInstallmentNotificationIdStart,
+    maxId: kInstallmentNotificationIdEnd,
+  );
 
   Future<SettingsViewModel?> _settingsWhenLoaded() {
     final loaded = ref.read(settingsControllerProvider).value;
@@ -667,24 +679,24 @@ class InstallmentsController
       try {
         final s = await settings;
         final fireMinutes = s?.reminderMinutes ?? defaultReminderMinutes;
-        await service.cancelNotificationsInRange(
-          kInstallmentNotificationIdStart,
-          kInstallmentNotificationIdEnd,
-        );
         final title = 'installments.notif_title'.tr();
         final reminders = planInstallmentReminders(
           plans: list,
           now: DateTime.now(),
           reminderMinutes: fireMinutes,
         );
-        for (final reminder in reminders) {
-          await service.scheduleNotification(
-            id: reminder.id,
-            title: title,
-            body: _reminderBody(reminder),
-            scheduledDate: reminder.fireAt,
-          );
-        }
+        await _notificationSync.apply(
+          service: service,
+          desired: [
+            for (final reminder in reminders)
+              DesiredNotification(
+                id: reminder.id,
+                title: title,
+                body: _reminderBody(reminder),
+                date: reminder.fireAt,
+              ),
+          ],
+        );
       } catch (e) {
         debugPrint('Failed to schedule installment reminders: $e');
       }

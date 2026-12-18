@@ -766,15 +766,16 @@ List<InstallmentSchedule> generateCustomSchedules({
   required InstallmentPlan plan,
   required List<double> periodAmounts,
   int initialPaidCount = 0,
+  List<DateTime>? dueDates,
 }) {
   final schedules = <InstallmentSchedule>[];
   for (var index = 0; index < periodAmounts.length; index++) {
     final periodIndex = index + 1;
-    final dueDate = advanceMonthClamped(
-      plan.firstDueDate,
-      index,
-      plan.repaymentDay,
-    );
+    // Screenshots of a bill can carry due dates that don't follow one
+    // repayment day, so an explicit date wins when one is given.
+    final dueDate = dueDates != null && index < dueDates.length
+        ? _dateOnly(dueDates[index])
+        : advanceMonthClamped(plan.firstDueDate, index, plan.repaymentDay);
     final principalAmount = _round2(periodAmounts[index]);
     final isPaid = periodIndex <= initialPaidCount;
     schedules.add(

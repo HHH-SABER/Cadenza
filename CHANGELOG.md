@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.6+89] - 2026-12-19
+
+### 中文
+
+* **新增「截图录入」账单 / 分期账单：**
+  * 「记账 → 分期账单」新增**「截图录入」**入口，可一次选择多张花呗 / 京东白条等「全部待还」列表或账单页截图；文字在**本机**识别（Windows 用系统内置 OCR，Android 用 ML Kit 捆绑中文模型），图片不会上传。
+  * 自动识别**渠道、每期金额、还款日、年份与总额**，并提示「识别合计」与「截图总额」是否一致；未能识别的行会单独列出，提醒手动补充。
+  * 识别结果先进入**可编辑的核对页**（改金额 / 日期、增删期数、改渠道与计划名称），确认后才创建分期账单，并支持各期还款日不同。
+* **性能优化：**
+  * 提醒改为**增量重排**：编辑订阅或记一笔还款时，只取消 / 重排发生变化的提醒，不再每次全量重排。
+  * 统计页的汇率换算、排序、分组与流水汇总改为**按输入缓存**，不再每次重绘都重算。
+  * 记账页改为**按月查询数据库**（走日期索引），不再把全部流水载入内存再过滤。
+  * 收窄了 13 处宽泛的 provider 监听（23 → 10），减少无关重建。
+
+### English
+
+* **New: import bills / installment bills from screenshots:**
+  * A new **Import from screenshot** entry under Transactions → Installments reads one or more screenshots of a Huabei / JD Baitiao bill list **on the device** (built-in Windows OCR, bundled ML Kit Chinese model on Android); images are never uploaded.
+  * Recognizes the **provider, per-period amount, due date, year and total**, reports whether the recognized sum matches the total in the screenshot, and lists the lines it could not read.
+  * The result lands in an **editable review sheet** (amounts, dates, add/remove periods, provider, plan name) before the plan is created, and periods may have different due days.
+* **Performance:**
+  * Reminders are now **rescheduled incrementally**: an edit only cancels / re-registers the reminders that changed instead of rebuilding the whole schedule.
+  * The analytics screen **caches** currency conversion, sorting, grouping and the ledger summary per input.
+  * The ledger reads **one month from the database** (date index) instead of loading every transaction into memory.
+  * 13 broad provider watches were narrowed (23 → 10), so unrelated changes no longer rebuild screens.
+
 ## [2.3.5+88] - 2026-12-19
 
 ### 中文

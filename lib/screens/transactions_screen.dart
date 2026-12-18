@@ -38,7 +38,6 @@ class TransactionsScreen extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final txAsync = ref.watch(transactionsControllerProvider);
     final settings = ref.watch(settingsControllerProvider.select((s) => s.value));
     final activeInstallments = ref.watch(
       installmentsControllerProvider.select(
@@ -60,6 +59,42 @@ class TransactionsScreen extends HookConsumerWidget {
     final rowDateFmt = useMemoized(
       () => DateFormat.MMMd(localeStr),
       [localeStr],
+    );
+
+    // Only the selected month is read from the database, so the list and its
+    // summary stay cheap however long the history gets.
+    final monthStart = selectedMonth.value;
+    final monthEnd = DateTime(monthStart.year, monthStart.month + 1);
+    final monthAsync = ref.watch(
+      transactionsInRangeProvider((start: monthStart, endExclusive: monthEnd)),
+    );
+    final monthItems = monthAsync.value ?? const <DailyTransaction>[];
+    final summary = useMemoized(
+      () => summarizeTransactions(
+        monthItems,
+        start: monthStart,
+        endExclusive: monthEnd,
+        // Historical rows keep the rate of their charge date.
+        amountOf: settings == null
+            ? null
+            : (tx) => tx.amountInMain(
+                settings.currency,
+                convertBase: settings.rateBetween,
+              ),
+      ),
+      [monthItems, monthStart, monthEnd, settings],
+    );
+    final visible = useMemoized(
+      () => [
+        for (final item in monthItems)
+          if (filter.value == _TxFilter.all ||
+              (filter.value == _TxFilter.expense &&
+                  item.type == TransactionType.expense) ||
+              (filter.value == _TxFilter.income &&
+                  item.type == TransactionType.income))
+            item,
+      ],
+      [monthItems, filter.value],
     );
 
     final bottomClearance = 164 + MediaQuery.paddingOf(context).bottom;
@@ -119,42 +154,8 @@ class TransactionsScreen extends HookConsumerWidget {
                   Expanded(
                     child: tab.value == _LedgerTab.installments
                         ? const InstallmentLedgerView()
-                        : txAsync.when(
-                            data: (items) {
-                              final monthStart = selectedMonth.value;
-                              final monthEnd = DateTime(
-                                monthStart.year,
-                                monthStart.month + 1,
-                              );
-                              final summary = useMemoized(
-                                () => summarizeTransactions(
-                                  items,
-                                  start: monthStart,
-                                  endExclusive: monthEnd,
-                                  // Historical rows keep the rate of their charge date.
-                                  amountOf: settings == null
-                                      ? null
-                                      : (tx) => tx.amountInMain(
-                                          settings.currency,
-                                          convertBase: settings.rateBetween,
-                                        ),
-                                ),
-                                [items, monthStart, monthEnd, settings],
-                              );
-                              final visible = [
-                                for (final item in items)
-                                  if (!item.date.isBefore(monthStart) &&
-                                      item.date.isBefore(monthEnd) &&
-                                      (filter.value == _TxFilter.all ||
-                                          (filter.value == _TxFilter.expense &&
-                                              item.type ==
-                                                  TransactionType.expense) ||
-                                          (filter.value == _TxFilter.income &&
-                                              item.type ==
-                                                  TransactionType.income)))
-                                    item,
-                              ];
-
+                        : monthAsync.when(
+                            data: (_) {
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [

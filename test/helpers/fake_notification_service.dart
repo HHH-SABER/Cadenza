@@ -40,6 +40,8 @@ class FakeNotificationService implements NotificationService {
     DateTimeComponents? matchDateTimeComponents,
     MarkPaidAction? markPaid,
   }) async {
+    // The OS replaces a pending notification registered under the same id.
+    scheduled.removeWhere((item) => item.id == id);
     scheduled.add((
       id: id,
       body: body,
@@ -68,7 +70,9 @@ class FakeNotificationService implements NotificationService {
   Future<void> requestExactReminders() async {}
 
   @override
-  Future<void> cancelNotification(int id) async {}
+  Future<void> cancelNotification(int id) async {
+    scheduled.removeWhere((item) => item.id == id);
+  }
 
   @override
   Future<void> cancelNotificationsInRange(int minId, int maxId) async {

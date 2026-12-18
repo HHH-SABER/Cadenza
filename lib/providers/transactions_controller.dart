@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/currency.dart';
@@ -15,6 +16,19 @@ Future<TransactionsDb> transactionsDb(Ref ref) async {
   ref.onDispose(db.close);
   return db;
 }
+
+/// Rows of one date range, read straight from the database.
+///
+/// The ledger only needs the selected month, so it queries the indexed range
+/// instead of filtering the whole history in memory. Every write invalidates
+/// this family, so it can never show stale rows.
+final transactionsInRangeProvider = FutureProvider.family<
+  List<DailyTransaction>,
+  ({DateTime start, DateTime endExclusive})
+>((ref, range) async {
+  final db = await ref.watch(transactionsDbProvider.future);
+  return db.getBetween(range.start, range.endExclusive);
+});
 
 @Riverpod(keepAlive: true)
 class TransactionsController extends _$TransactionsController {
@@ -63,6 +77,7 @@ class TransactionsController extends _$TransactionsController {
       fxBaseCurrency: frozen.base,
     );
     await db.insert(tx);
+    ref.invalidate(transactionsInRangeProvider);
     final current = state.value ?? const <DailyTransaction>[];
     state = AsyncData(_sorted([tx, ...current]));
   }
@@ -78,6 +93,7 @@ class TransactionsController extends _$TransactionsController {
         ? updated.withRateAtCharge(frozen.rate, baseCurrency: frozen.base)
         : updated;
     await db.update(tx);
+    ref.invalidate(transactionsInRangeProvider);
     state = AsyncData(
       _sorted([
         for (final item in current)
@@ -89,6 +105,7 @@ class TransactionsController extends _$TransactionsController {
   Future<void> deleteTransaction(String id) async {
     final db = await ref.read(transactionsDbProvider.future);
     await db.delete(id);
+    ref.invalidate(transactionsInRangeProvider);
     final current = state.value ?? const <DailyTransaction>[];
     state = AsyncData([
       for (final item in current)

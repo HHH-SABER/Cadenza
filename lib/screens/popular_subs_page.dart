@@ -43,8 +43,9 @@ class PopularSubsPage extends HookConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final brandsAsync = ref.watch(brandsProvider);
-    final subsAsync = ref.watch(subsControllerProvider);
-    final existingSubs = subsAsync.value ?? const <SubSlice>[];
+    final existingSubs =
+        ref.watch(subsControllerProvider.select((v) => v.value)) ??
+        const <SubSlice>[];
     final currency = ref.watch(
       settingsControllerProvider.select(
         (v) => v.value?.currency ?? Currency.usd,

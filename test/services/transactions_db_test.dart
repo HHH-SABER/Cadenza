@@ -60,6 +60,59 @@ void main() {
     },
   );
 
+  test('getBetween returns only the rows inside the range, newest first', () async {
+    final db = TransactionsDb(
+      dbPath: inMemoryDatabasePath,
+      factory: databaseFactoryFfi,
+    );
+    await db.open();
+
+    await db.insert(
+      DailyTransaction(
+        id: 'nov',
+        amount: 10,
+        type: TransactionType.expense,
+        category: 'food',
+        date: DateTime(2026, 11, 30, 23, 59),
+      ),
+    );
+    await db.insert(
+      DailyTransaction(
+        id: 'dec-early',
+        amount: 20,
+        type: TransactionType.expense,
+        category: 'food',
+        date: DateTime(2026, 12, 1, 9),
+      ),
+    );
+    await db.insert(
+      DailyTransaction(
+        id: 'dec-late',
+        amount: 30,
+        type: TransactionType.expense,
+        category: 'food',
+        date: DateTime(2026, 12, 31, 23, 59),
+      ),
+    );
+    await db.insert(
+      DailyTransaction(
+        id: 'jan',
+        amount: 40,
+        type: TransactionType.expense,
+        category: 'food',
+        date: DateTime(2027, 1, 1, 9),
+      ),
+    );
+
+    final december = await db.getBetween(DateTime(2026, 12), DateTime(2027));
+    expect(december.map((tx) => tx.id), ['dec-late', 'dec-early']);
+
+    final empty = await db.getBetween(DateTime(2026, 10), DateTime(2026, 11));
+    expect(empty, isEmpty);
+
+    await db.close();
+  });
+
   test(
     'summarizeTransactions aggregates expense, income and descending categories',
     () {

@@ -858,5 +858,28 @@
 		"action_exit": "Çıkış",
 		"menu_open": "Cadenza'yı Aç",
 		"menu_exit": "Cadenza'dan Çık"
+	},
+	"screenshot_import": {
+		"title": "Ekran görüntüsünden ekle",
+		"hint": "Huabei veya JD Baitiao gibi fatura listelerinin ekran görüntülerini seçin. Metin bu cihazda okunur, görseller yüklenmez.",
+		"pick": "Ekran görüntüsü seç",
+		"recognizing": "Okunuyor…",
+		"unsupported": "Bu platform henüz ekran görüntüsü okuyamıyor. Formdaki toplu yapıştırma alanını kullanın.",
+		"empty": "Hiçbir dönem okunamadı. Daha net bir görüntü deneyin veya satırları elle ekleyin.",
+		"recognize_failed": "Okuma başarısız: {}",
+		"create_failed": "Plan oluşturulamadı: {}",
+		"provider": "Kanal",
+		"provider_name": "Kanal adı",
+		"plan_title": "Plan adı",
+		"default_title": "{} toplam borç faturası",
+		"due_date": "Son ödeme tarihi",
+		"delete": "Bu dönemi sil",
+		"add_period": "Dönem ekle",
+		"total": "Okunan toplam",
+		"detected_total": "Görüntüdeki toplam",
+		"total_match": "Görüntüdeki toplamla eşleşiyor",
+		"total_mismatch": "Görüntüdeki toplamla eşleşmiyor — tutarları kontrol edin",
+		"unparsed": "{} satır okunamadı; elle ekleyin",
+		"create": "Taksit faturası oluştur"
 	}
 }

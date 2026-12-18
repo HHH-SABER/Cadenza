@@ -157,6 +157,24 @@ class TransactionsDb {
     return rows.map(DailyTransaction.fromMap).toList();
   }
 
+  /// Rows whose date falls in `[start, endExclusive)`, newest first.
+  ///
+  /// Served by the `idx_transactions_date` index, so a one-month view stays
+  /// cheap as the history grows instead of loading the whole table.
+  Future<List<DailyTransaction>> getBetween(
+    DateTime start,
+    DateTime endExclusive,
+  ) async {
+    final db = await _ensureOpen();
+    final rows = await db.query(
+      tableName,
+      where: 'date >= ? AND date < ?',
+      whereArgs: [start.toIso8601String(), endExclusive.toIso8601String()],
+      orderBy: 'date DESC, rowid DESC',
+    );
+    return rows.map(DailyTransaction.fromMap).toList();
+  }
+
   Future<void> insert(DailyTransaction tx) async {
     final db = await _ensureOpen();
     await db.insert(

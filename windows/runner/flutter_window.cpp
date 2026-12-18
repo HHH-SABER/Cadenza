@@ -72,6 +72,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   taskbar_created_msg_ = RegisterWindowMessageW(L"TaskbarCreated");
   SetupTrayChannel();
+  ocr_channel_ = std::make_unique<OcrChannel>(
+      flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -92,6 +94,7 @@ void FlutterWindow::OnDestroy() {
     tray_channel_->SetMethodCallHandler(nullptr);
     tray_channel_.reset();
   }
+  ocr_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -265,6 +268,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case OcrChannel::kResultMessage:
+      if (ocr_channel_) {
+        ocr_channel_->CompletePending(lparam);
+      }
+      return 0;
+
     case WM_CLOSE:
       if (!allow_close_) {
         if (close_behavior_ == "tray") {

@@ -18,6 +18,7 @@ import '../models/sub_slice.dart';
 import '../services/widget_update_service.dart';
 import '../utils/notification_plan.dart';
 import '../utils/notification_service.dart';
+import '../utils/notification_sync.dart';
 import 'settings_controller.dart';
 
 part 'subs_controller.g.dart';
@@ -325,6 +326,9 @@ class SubsController extends _$SubsController {
         .catchError((Object _) => null);
   }
 
+  /// Subscription reminders own ids 0..9999; installments use their own range.
+  final _notificationSync = NotificationSync(minId: 0, maxId: 9999);
+
   Future<void> _scheduling = Future.value();
 
   /// Whether [sub] is worth a "keep it or not?" reminder before it renews.
@@ -348,29 +352,33 @@ class SubsController extends _$SubsController {
       try {
         final s = await settings;
         final fireMinutes = s?.reminderMinutes ?? defaultReminderMinutes;
-        await service.cancelNotificationsInRange(0, 9999);
-        for (final r in planReminders(
+        final reminders = planReminders(
           list,
           DateTime.now(),
           fireMinutes: fireMinutes,
           allowOsRepeats: !isDesktopPlatform,
           wantsDecisionReminder: (sub) => _wantsDecisionReminder(sub, s),
-        )) {
-          await service.scheduleNotification(
-            id: r.id,
-            title: 'notifications.title'.tr(),
-            body: _reminderBody(r),
-            scheduledDate: r.at,
-            matchDateTimeComponents: r.repeat,
-            markPaid: r.markPaidCharge == null
-                ? null
-                : (
-                    subId: r.sub.id,
-                    charge: r.markPaidCharge!,
-                    label: 'notifications.mark_paid'.tr(),
-                  ),
-          );
-        }
+        );
+        await _notificationSync.apply(
+          service: service,
+          desired: [
+            for (final r in reminders)
+              DesiredNotification(
+                id: r.id,
+                title: 'notifications.title'.tr(),
+                body: _reminderBody(r),
+                date: r.at,
+                repeat: r.repeat,
+                markPaid: r.markPaidCharge == null
+                    ? null
+                    : (
+                        subId: r.sub.id,
+                        charge: r.markPaidCharge!,
+                        label: 'notifications.mark_paid'.tr(),
+                      ),
+              ),
+          ],
+        );
       } catch (e) {
         debugPrint('Failed to schedule reminders: $e');
       }

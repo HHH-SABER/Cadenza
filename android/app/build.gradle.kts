@@ -90,6 +90,9 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.11.2")
+    // Bundled Chinese OCR model: the plugin only ships the Latin one, and the
+    // bundled variant works offline without Google Play Services.
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     testImplementation("junit:junit:4.13.2")
 }
 

@@ -858,5 +858,28 @@
 		"action_exit": "直接退出",
 		"menu_open": "打开月序",
 		"menu_exit": "退出月序"
+	},
+	"screenshot_import": {
+		"title": "截图录入",
+		"hint": "选择支付宝花呗、京东白条等「全部待还」列表或账单页截图，可一次选多张；文字在本机识别，图片不会上传。",
+		"pick": "选择截图",
+		"recognizing": "正在识别…",
+		"unsupported": "当前平台暂不支持截图识别，可改用表单里的「批量粘贴」录入。",
+		"empty": "没有识别到任何一期，请换一张更清晰的截图，或手动添加。",
+		"recognize_failed": "识别失败：{}",
+		"create_failed": "创建失败：{}",
+		"provider": "渠道",
+		"provider_name": "渠道名称",
+		"plan_title": "计划名称",
+		"default_title": "{}总待还账单",
+		"due_date": "到期日",
+		"delete": "删除这一期",
+		"add_period": "添加一期",
+		"total": "识别合计",
+		"detected_total": "截图总额",
+		"total_match": "与截图总额一致",
+		"total_mismatch": "与截图总额不一致，请核对金额",
+		"unparsed": "有 {} 行未能识别，可手动补充",
+		"create": "创建分期账单"
 	}
 }

@@ -169,7 +169,9 @@ class HomeScreen extends HookConsumerWidget {
             from: settings.currency,
             to: displayCurrency,
           );
-    final rateSync = ref.watch(exchangeRateSyncProvider);
+    final isRefreshingRates = ref.watch(
+      exchangeRateSyncProvider.select((s) => s.isRefreshing),
+    );
 
     return SafeArea(
       bottom: false,
@@ -193,7 +195,7 @@ class HomeScreen extends HookConsumerWidget {
             showOriginalCurrency: settings.showOriginalCurrency,
             showYearly: showYearly,
             missingRates: converted.missing,
-            isRefreshingRates: rateSync.isRefreshing,
+            isRefreshingRates: isRefreshingRates,
             ratesUpdatedAt: settings.exchangeRatesUpdatedAt,
             onPickDisplayCurrency: () =>
                 _showDisplayCurrencySheet(context, ref, settings),
