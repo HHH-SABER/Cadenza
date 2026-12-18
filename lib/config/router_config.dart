@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../layout/root_layout.dart';
@@ -13,6 +14,8 @@ import '../screens/transactions_screen.dart';
 import '../screens/wrapped_screen.dart';
 
 part 'router_config.g.dart';
+
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
 enum Routes {
   home,
@@ -33,6 +36,7 @@ GoRouter goRouter(Ref ref) {
   // final settingsAsync = ref.watch(settingsControllerProvider);
 
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: Routes.home.route,
     routes: [
       ShellRoute(

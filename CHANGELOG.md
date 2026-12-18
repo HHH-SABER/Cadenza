@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.5+88] - 2026-12-19
+
+### 中文
+
+* **修复：离开首页后点窗口关闭按钮毫无反应（Windows）：** 关闭/托盘的处理逻辑原先挂在首页组件上，一旦切换到「记账 / 日历 / 统计 / 设置 / 订阅详情」等页面，首页组件被销毁，系统的关闭请求就被静默丢弃——既不弹出「隐藏到托盘 / 直接退出」选项，程序也不会退出。现在关闭处理提升到应用根节点，**在任何页面**点关闭都会正常弹出选项；若此前已勾选「记住我的选择」，则直接按记住的行为执行（可在「设置 → 关闭窗口行为」随时修改）。
+
+### English
+
+* **Fixed: the window close button did nothing outside the home page (Windows):** The close/tray handling used to live in the home-page widget, so after switching to Transactions, Calendar, Analytics, Settings or a subscription detail page that widget was disposed and the native close request was silently dropped — no "Hide to tray / Exit" dialog and no exit. The handler now lives at the app root, so closing from **any page** shows the dialog, or immediately follows a remembered choice (changeable in Settings → Window Close Behavior).
+
 ## [2.3.4+87] - 2026-12-17
 
 ### 中文

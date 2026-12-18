@@ -17,6 +17,7 @@ import 'utils/app_name.dart';
 import 'utils/notification_service.dart';
 import 'utils/support_data_recovery.dart';
 import 'widgets/app_lock_gate.dart';
+import 'widgets/desktop_close_guard.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -92,8 +93,10 @@ class MyApp extends ConsumerWidget {
       theme: light,
       darkTheme: dark,
       themeMode: themeMode,
-      builder: (context, child) =>
-          AppLockGate(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => DesktopCloseGuard(
+        navigatorKey: rootNavigatorKey,
+        child: AppLockGate(child: child ?? const SizedBox.shrink()),
+      ),
     );
   }
 }

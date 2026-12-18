@@ -12,7 +12,6 @@ import '../providers/installments_controller.dart';
 import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
 import '../providers/wrapped_provider.dart';
-import '../services/desktop_tray_service.dart';
 import '../services/live_activity_service.dart';
 import '../services/update_service.dart';
 import '../widgets/update_dialog.dart';
@@ -29,14 +28,6 @@ class AppStartup extends ConsumerStatefulWidget {
 class _AppStartupState extends ConsumerState<AppStartup>
     with WidgetsBindingObserver {
   bool _liveActivityStarted = false;
-  bool _trayInitialized = false;
-  bool _closeDialogOpen = false;
-  Locale? _trayLocale;
-
-  bool get _desktopTrayEnabled =>
-      DesktopTrayService.instance.isSupported &&
-      !kIsWeb &&
-      !Platform.environment.containsKey('FLUTTER_TEST');
 
   @override
   void initState() {
@@ -62,13 +53,6 @@ class _AppStartupState extends ConsumerState<AppStartup>
     }
   }
 
-  @override
-  void didChangeLocales(List<Locale>? locales) {
-    if (_trayInitialized && mounted) {
-      _syncTrayLabels();
-    }
-  }
-
   /// Refreshes installment reminders alongside the subscription hooks: loads
   /// the plans first so scheduling and the desktop sweep see current data.
   Future<void> _syncInstallmentReminders() async {
@@ -86,19 +70,6 @@ class _AppStartupState extends ConsumerState<AppStartup>
   @override
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(settingsControllerProvider);
-    if (_desktopTrayEnabled) {
-      ref.watch(desktopCloseBehaviorProvider);
-      final locale = context.locale;
-      if (!_trayInitialized) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _initDesktopTray(locale);
-        });
-      } else if (locale != _trayLocale) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _syncTrayLabelsIfLocaleChanged(locale);
-        });
-      }
-    }
     // Imported or restored subscriptions can use currencies that have no rate
     // yet; fetch them so those subscriptions convert without any manual step.
     ref.listen(subsControllerProvider, (previous, next) {
@@ -146,104 +117,6 @@ class _AppStartupState extends ConsumerState<AppStartup>
       error: (error, stackTrace) =>
           Center(child: Text('common.error_generic'.tr())),
     );
-  }
-
-  void _initDesktopTray(Locale locale) {
-    if (_trayInitialized || !mounted) return;
-    _trayInitialized = true;
-    _trayLocale = locale;
-    DesktopTrayService.instance.init(onCloseRequested: _onCloseRequested);
-    unawaited(ref.read(desktopCloseBehaviorProvider.future));
-    _syncTrayLabels();
-  }
-
-  void _syncTrayLabelsIfLocaleChanged(Locale locale) {
-    if (!mounted || !_trayInitialized || locale == _trayLocale) return;
-    _trayLocale = locale;
-    _syncTrayLabels();
-  }
-
-  void _syncTrayLabels() {
-    unawaited(
-      DesktopTrayService.instance.syncLabels(
-        tooltip: 'app.name'.tr(),
-        openLabel: 'desktop_tray.menu_open'.tr(),
-        exitLabel: 'desktop_tray.menu_exit'.tr(),
-      ),
-    );
-  }
-
-  Future<void> _onCloseRequested() async {
-    if (_closeDialogOpen || !mounted) return;
-    _closeDialogOpen = true;
-    try {
-      final behavior =
-          ref.read(desktopCloseBehaviorProvider).value ??
-          DesktopCloseBehavior.ask;
-      if (behavior == DesktopCloseBehavior.tray) {
-        unawaited(DesktopTrayService.instance.hideToTray());
-        return;
-      }
-      if (behavior == DesktopCloseBehavior.exit) {
-        unawaited(DesktopTrayService.instance.exitApp());
-        return;
-      }
-      var remember = false;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setState) => AlertDialog(
-            title: Text('desktop_tray.close_dialog_title'.tr()),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('desktop_tray.close_dialog_body'.tr()),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: remember,
-                  onChanged: (value) =>
-                      setState(() => remember = value ?? false),
-                  title: Text('desktop_tray.remember_choice'.tr()),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: Text('dialogs.cancel'.tr()),
-              ),
-              TextButton(
-                onPressed: () async {
-                  Navigator.of(dialogContext).pop();
-                  if (remember) {
-                    await ref
-                        .read(desktopCloseBehaviorProvider.notifier)
-                        .setBehavior(DesktopCloseBehavior.exit);
-                  }
-                  await DesktopTrayService.instance.exitApp();
-                },
-                child: Text('desktop_tray.action_exit'.tr()),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  Navigator.of(dialogContext).pop();
-                  if (remember) {
-                    await ref
-                        .read(desktopCloseBehaviorProvider.notifier)
-                        .setBehavior(DesktopCloseBehavior.tray);
-                  }
-                  await DesktopTrayService.instance.hideToTray();
-                },
-                child: Text('desktop_tray.action_tray'.tr()),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      _closeDialogOpen = false;
-    }
   }
 
   /// One-shot silent check at startup; shows the dialog only when a newer
