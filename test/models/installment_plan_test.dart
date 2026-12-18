@@ -608,6 +608,61 @@ void main() {
       expect(overview.missingRateCount, 1);
     });
 
+    test('分期购物（purchase）与账单分期一样计入总览与按月账单', () {
+      final today = DateTime(2026, 2, 20);
+      final billPlan = _buildPlan(
+        id: 'plan-bill',
+        totalPrincipal: 300,
+        firstDueDate: DateTime(2026, 2, 10),
+      );
+      final purchasePlan = _buildPlan(
+        id: 'plan-purchase',
+        kind: InstallmentKind.purchase,
+        providerType: InstallmentProviderType.baitiao,
+        providerName: '京东白条',
+        title: '分期购买手机',
+        totalPrincipal: 600,
+        totalFee: 30,
+        purchaseDate: DateTime(2026, 1, 25),
+        firstDueDate: DateTime(2026, 2, 25),
+        repaymentDay: 25,
+      );
+      final plans = [
+        InstallmentPlanWithSchedules(
+          plan: billPlan,
+          schedules: generateInstallmentSchedules(plan: billPlan),
+        ),
+        InstallmentPlanWithSchedules(
+          plan: purchasePlan,
+          schedules: generateInstallmentSchedules(plan: purchasePlan),
+        ),
+      ];
+
+      final overview = summarizeInstallments(
+        plans: plans,
+        today: today,
+        toMain: (amount, _) => amount,
+      );
+      expect(overview.totalRemainingAmount, closeTo(930.0, 1e-9));
+      expect(overview.totalRemainingPrincipal, closeTo(900.0, 1e-9));
+      expect(overview.totalRemainingFee, closeTo(30.0, 1e-9));
+      expect(overview.thisMonthDueAmount, closeTo(310.0, 1e-9));
+      expect(overview.activePlanCount, 2);
+
+      final groups = groupInstallmentsByMonth(
+        plans: plans,
+        today: today,
+        toMain: (amount, _) => amount,
+      );
+      final feb = groups.firstWhere((g) => g.year == 2026 && g.month == 2);
+      expect(feb.entries.length, 2);
+      expect(feb.remainingDue, closeTo(310.0, 1e-9));
+      expect(
+        feb.entries.any((e) => e.plan.kind == InstallmentKind.purchase),
+        isTrue,
+      );
+    });
+
     test('InstallmentPlan 新增 billingDay 与 feeFreePeriods 的序列化及 copyWith', () {
       final plan = _buildPlan(
         billingDay: 11,

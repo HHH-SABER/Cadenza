@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.7+90] - 2026-12-19
+
+### 中文
+
+* **修复：Android 截图录入识别结果错乱：** Android 端系统 OCR（ML Kit）返回的文字块并不按阅读顺序，年份标题（如「2027年」）会插在某期名称与金额之间并被误当成金额，导致期数与合计错乱。现在先按文字行的位置（从上到下、从左到右）排序，再交给解析器；京东白条 22 期长截图在 Android 上可完整识别（识别合计 ¥1633.12 与截图总额一致）。
+* **增强：截图录入解析容错：** 独立的年份行不再被当作金额；「还款日」等字被 OCR 认错（如「还教日」）时，只要同一行仍有「还…元」和日期，仍可识别该期的金额与日期。
+
+### English
+
+* **Fixed: scrambled OCR results in Android screenshot import:** ML Kit returns text blocks out of reading order — a year header (e.g. "2027") could land between a period label and its amount and be mistaken for an amount, corrupting periods and totals. Lines are now sorted by position (top→bottom, left→right) before parsing; the 22-period JD Baitiao long screenshot now imports completely on Android (recognized sum ¥1633.12 matches the screenshot total).
+* **Improved parser tolerance:** standalone year lines are no longer treated as amounts; when OCR misreads 还款日 (e.g. "还教日"), a line that still contains "还…元" before a date now yields that period's amount and date.
+
 ## [2.3.6+89] - 2026-12-19
 
 ### 中文

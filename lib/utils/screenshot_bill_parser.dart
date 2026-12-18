@@ -216,7 +216,7 @@ ScreenshotBillDraft parseScreenshotBill(
   for (var index = 0; index < compact.length; index++) {
     final line = compact[index];
 
-    final yearHeader = RegExp(r'^(20\d{2})年?$').firstMatch(line);
+    final yearHeader = _yearHeaderPattern.firstMatch(line);
     if (yearHeader != null) {
       year = int.parse(yearHeader.group(1)!);
       headerSeen = true;
@@ -253,6 +253,24 @@ ScreenshotBillDraft parseScreenshotBill(
       } else {
         unparsed.add(line);
       }
+      continue;
+    }
+
+    // Android's ML Kit sometimes misreads 还款日 (e.g. 还教日 / 还軟日 /
+    // 还歉日). The row still carries the amount before 元 and the due date
+    // after it, so accept that shape instead of dropping a real period.
+    final amountAndDate = _amountBeforeDate(line);
+    if (amountAndDate != null) {
+      periods.add(
+        BillPeriodDraft(
+          dueDate: DateTime(
+            resolveYear(amountAndDate.month, amountAndDate.day),
+            amountAndDate.month,
+            amountAndDate.day,
+          ),
+          amount: amountAndDate.amount,
+        ),
+      );
       continue;
     }
 
@@ -370,12 +388,38 @@ double? _standaloneAmount(String? line) {
     r'^[^0-9]{0,4}([0-9][0-9.,，．·•]*[0-9]|[0-9])[^0-9]{0,4}$',
   ).firstMatch(line);
   if (match == null) return null;
-  return _parseAmount(match.group(1)!);
+  final token = match.group(1)!;
+  final value = _parseAmount(token);
+  if (value == null) return null;
+  // A bare year ("2027" / "2027年") is a section header, not an amount.
+  final hasDecimal = RegExp('[.,，．·•]').hasMatch(token);
+  if (!hasDecimal && value >= 1990 && value <= 2100) return null;
+  return value;
+}
+
+final _yearHeaderPattern = RegExp(r'^(20\d{2})年?$');
+
+/// A repayment row whose 还款日 wording was garbled: an amount in front of a
+/// full month/day date. Null unless both are present, so ordinary label rows
+/// keep using their own handling.
+({int month, int day, double amount})? _amountBeforeDate(String line) {
+  if (!line.contains('还') || !line.contains('元')) return null;
+  final match = _monthDayPattern.firstMatch(line);
+  if (match == null || match.start == 0) return null;
+  final amountToken = _lastNumber(line.substring(0, match.start));
+  final amount = amountToken == null ? null : _parseAmount(amountToken);
+  final month = int.parse(match.group(1)!);
+  final day = int.parse(match.group(2)!);
+  if (amount == null || amount <= 0) return null;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return (month: month, day: day, amount: amount);
 }
 
 String? _nextLine(List<String> lines, int index) {
   for (var i = index + 1; i < lines.length && i <= index + 2; i++) {
-    if (lines[i].isNotEmpty) return lines[i];
+    if (lines[i].isNotEmpty && !_yearHeaderPattern.hasMatch(lines[i])) {
+      return lines[i];
+    }
   }
   return null;
 }
@@ -404,8 +448,10 @@ double? _parseAmount(String raw) {
   return double.tryParse(token);
 }
 
+final _monthDayPattern = RegExp('([0-9]{1,2})月([0-9]{1,2})日?');
+
 ({int month, int day})? _monthDay(String source) {
-  final match = RegExp('([0-9]{1,2})月([0-9]{1,2})日?').firstMatch(source);
+  final match = _monthDayPattern.firstMatch(source);
   if (match == null) return null;
   final month = int.parse(match.group(1)!);
   final day = int.parse(match.group(2)!);

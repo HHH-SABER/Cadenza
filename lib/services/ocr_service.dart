@@ -42,10 +42,34 @@ class PlatformOcrService implements OcrService {
         final result = await recognizer.processImage(
           InputImage.fromFilePath(imagePath),
         );
-        return [
-          for (final line in result.text.split('\n'))
-            if (line.trim().isNotEmpty) line,
-        ];
+        // `result.text` keeps ML Kit's block order, which on a long bill list
+        // can put a year header between a row's label and its amount. Sort the
+        // individual lines by their position so the parser always reads the
+        // screenshot top to bottom.
+        final located = <({double top, double left, String text})>[];
+        for (final block in result.blocks) {
+          for (final line in block.lines) {
+            final text = line.text.trim();
+            if (text.isEmpty) continue;
+            final box = line.boundingBox;
+            located.add((
+              top: box.top,
+              left: box.left,
+              text: text,
+            ));
+          }
+        }
+        located.sort((a, b) {
+          final byTop = a.top.compareTo(b.top);
+          if (byTop != 0) return byTop;
+          return a.left.compareTo(b.left);
+        });
+        final lines = [for (final line in located) line.text];
+        debugPrint('OCR_RAW_COUNT ${lines.length}');
+        for (var i = 0; i < lines.length; i++) {
+          debugPrint('OCR_RAW[$i] ${lines[i]}');
+        }
+        return lines;
       } finally {
         await recognizer.close();
       }

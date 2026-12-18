@@ -29,6 +29,25 @@ void main() {
       expect(draft.periods[2].amount, 121.49);
     });
 
+    test('reads the JD Baitiao screenshot recognized by Android ML Kit', () {
+      final draft = parseScreenshotBill(
+        _fixture('ocr_baitiao_android_lines.txt'),
+        now: DateTime(2026, 12, 19),
+        fileName: 'Screenshot_20261217_155259_com_jd_jrapp_WebActiv.jpg',
+      );
+
+      expect(draft.providerType, InstallmentProviderType.baitiao);
+      expect(draft.periods, hasLength(22));
+      expect(draft.detectedTotal, 1633.12);
+      expect(draft.computedTotal, closeTo(1633.12, 0.001));
+      expect(draft.totalMatches, isTrue);
+      expect(draft.unparsedLines, isEmpty);
+      expect(draft.firstDueDate, DateTime(2026, 12, 21));
+      expect(draft.periods.last.dueDate, DateTime(2028, 9, 21));
+      expect(draft.periods[12].dueDate, DateTime(2027, 12, 21));
+      expect(draft.periods[12].amount, 55.4);
+    });
+
     test('reads what it can from the Huabei list screenshot', () {
       final draft = parseScreenshotBill(
         _fixture('ocr_huabei_lines.txt'),
@@ -133,6 +152,29 @@ void main() {
 
       expect(draft.periods, isEmpty);
       expect(draft.unparsedLines, isNotEmpty);
+    });
+
+    test('reads a repayment row whose 还款日 wording was garbled', () {
+      final draft = parseScreenshotBill(
+        const [
+          '剩余待还55.40元，还教日12月21日',
+          '剩余待还35.89元，还歉日1月21日',
+        ],
+        now: DateTime(2026, 12, 19),
+      );
+
+      expect(draft.periods.map((p) => p.amount), [55.4, 35.89]);
+      expect(draft.periods.last.dueDate, DateTime(2027, 1, 21));
+    });
+
+    test('a bare year header is never taken as an amount', () {
+      final draft = parseScreenshotBill(
+        const ['12月账单累计中(元)', '2027年'],
+        now: DateTime(2026, 12, 19),
+      );
+
+      expect(draft.periods, isEmpty);
+      expect(draft.unparsedLines, isEmpty);
     });
   });
 
