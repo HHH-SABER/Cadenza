@@ -65,7 +65,14 @@ class DesktopTrayService {
     'app.cadenza/desktop_tray',
   );
 
-  bool get isSupported => !kIsWeb && Platform.isWindows;
+  /// Test-only escape hatch: forces [isSupported] so the close/tray flow can be
+  /// exercised on hosts that have no native Windows channel (e.g. Linux CI).
+  /// Production code never sets it.
+  @visibleForTesting
+  static bool? debugForceSupported;
+
+  bool get isSupported =>
+      debugForceSupported ?? (!kIsWeb && Platform.isWindows);
 
   /// Registers the handler invoked when the native window intercepts a close
   /// request while the close behavior is [DesktopCloseBehavior.ask].

@@ -118,10 +118,16 @@ void main() {
 
   setUp(() {
     _channelCalls.clear();
+    // The tray channel only exists on Windows; force it on so the flow runs
+    // identically on Linux CI.
+    DesktopTrayService.debugForceSupported = true;
     _installTrayChannelMock();
   });
 
-  tearDown(_clearTrayChannelMock);
+  tearDown(() {
+    DesktopTrayService.debugForceSupported = null;
+    _clearTrayChannelMock();
+  });
 
   testWidgets('close request after leaving home still shows the close dialog',
       (tester) async {
