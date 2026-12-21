@@ -52,3 +52,6 @@ android/key.properties
 *.jks
 *.keystore
 HANDOFF.md
+
+# Local Qoder credits cache
+.qoder-credits/
