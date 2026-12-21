@@ -880,6 +880,9 @@
 		"total_match": "与截图总额一致",
 		"total_mismatch": "与截图总额不一致，请核对金额",
 		"unparsed": "有 {} 行未能识别，可手动补充",
-		"create": "创建分期账单"
+		"create": "创建分期账单",
+		"add_more_screenshots": "追加截图",
+		"duplicate_warning": "检测到已有「{}」的未结清分期计划，确认后将新建一份独立计划，请注意避免重复记账。",
+		"unparsed_more": "另有 {} 行未展开"
 	}
 }

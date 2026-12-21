@@ -43,6 +43,7 @@ class ScreenshotBillDraft {
     required this.periods,
     this.detectedTotal,
     this.unparsedLines = const <String>[],
+    this.lastYear,
   });
 
   final InstallmentProviderType providerType;
@@ -54,6 +55,10 @@ class ScreenshotBillDraft {
 
   /// Lines that looked like a bill row but could not be read.
   final List<String> unparsedLines;
+
+  /// The year the last recognized row fell in, so the next screenshot of the
+  /// same bill can continue from it.
+  final int? lastYear;
 
   double get computedTotal =>
       periods.fold<double>(0, (sum, period) => sum + period.amount);
@@ -171,6 +176,7 @@ ScreenshotBillDraft parseScreenshotBill(
   List<String> lines, {
   DateTime? now,
   String? fileName,
+  int? initialYear,
 }) {
   final today = now ?? DateTime.now();
   final compact = [
@@ -178,8 +184,8 @@ ScreenshotBillDraft parseScreenshotBill(
       if (_compact(line).isNotEmpty) _compact(line),
   ];
 
-  var year = today.year;
-  var headerSeen = false;
+  var year = initialYear ?? today.year;
+  var headerSeen = initialYear != null;
   int? lastMonth;
   final periods = <BillPeriodDraft>[];
   final monthOnly = <({int year, int month, double amount})>[];
@@ -189,12 +195,16 @@ ScreenshotBillDraft parseScreenshotBill(
 
   /// Year for a row that carries a day: the running year, bumped when the
   /// month goes backwards or when the first row of a header-less screenshot
-  /// has already passed.
+  /// is more than 45 days in the past, so a bill imported a few days late
+  /// still lands in the year it was due.
   int resolveYear(int month, int day) {
     final previous = lastMonth;
     if (previous != null) {
       if (month < previous) year++;
-    } else if (!headerSeen && DateTime(year, month, day).isBefore(todayOnly)) {
+    } else if (!headerSeen &&
+        _safeDate(year, month, day).isBefore(
+          todayOnly.subtract(const Duration(days: 14)),
+        )) {
       year++;
     }
     lastMonth = month;
@@ -206,7 +216,10 @@ ScreenshotBillDraft parseScreenshotBill(
     final previous = lastMonth;
     if (previous != null) {
       if (month < previous) year++;
-    } else if (!headerSeen && month < today.month) {
+    } else if (!headerSeen &&
+        DateTime(year, month + 1, 0).isBefore(
+          todayOnly.subtract(const Duration(days: 14)),
+        )) {
       year++;
     }
     lastMonth = month;
@@ -242,7 +255,7 @@ ScreenshotBillDraft parseScreenshotBill(
       if (date != null && amount != null && amount > 0) {
         periods.add(
           BillPeriodDraft(
-            dueDate: DateTime(
+            dueDate: _safeDate(
               resolveYear(date.month, date.day),
               date.month,
               date.day,
@@ -263,7 +276,7 @@ ScreenshotBillDraft parseScreenshotBill(
     if (amountAndDate != null) {
       periods.add(
         BillPeriodDraft(
-          dueDate: DateTime(
+          dueDate: _safeDate(
             resolveYear(amountAndDate.month, amountAndDate.day),
             amountAndDate.month,
             amountAndDate.day,
@@ -283,13 +296,16 @@ ScreenshotBillDraft parseScreenshotBill(
       continue;
     }
 
+    final dateMatch = _monthDayPattern.firstMatch(line);
     final date = _monthDay(line);
-    if (date != null) {
-      final amount = _standaloneAmount(_nextLine(compact, index));
+    if (dateMatch != null && date != null) {
+      final amount =
+          _firstAmount(line.substring(dateMatch.end)) ??
+          _standaloneAmount(_nextLine(compact, index));
       if (amount != null && amount > 0) {
         periods.add(
           BillPeriodDraft(
-            dueDate: DateTime(
+            dueDate: _safeDate(
               resolveYear(date.month, date.day),
               date.month,
               date.day,
@@ -312,6 +328,7 @@ ScreenshotBillDraft parseScreenshotBill(
         monthOnly.add(
           (year: resolveYearForMonth(month), month: month, amount: amount),
         );
+        continue;
       }
     }
     // A line that mentions money but could not be placed is worth showing to
@@ -329,7 +346,7 @@ ScreenshotBillDraft parseScreenshotBill(
       for (final entry in monthOnly) {
         periods.add(
           BillPeriodDraft(
-            dueDate: DateTime(entry.year, entry.month, day),
+            dueDate: _safeDate(entry.year, entry.month, day),
             amount: entry.amount,
           ),
         );
@@ -348,7 +365,17 @@ ScreenshotBillDraft parseScreenshotBill(
     periods: periods,
     detectedTotal: detectedTotal,
     unparsedLines: unparsed,
+    lastYear: (headerSeen || periods.isNotEmpty || monthOnly.isNotEmpty)
+        ? year
+        : null,
   );
+}
+
+/// A due date that never silently overflows into the next month: `2月30日`
+/// and a repayment day of 31 in February clamp to the last day of the month.
+DateTime _safeDate(int year, int month, int day) {
+  final maxDay = DateTime(year, month + 1, 0).day;
+  return DateTime(year, month, day.clamp(1, maxDay));
 }
 
 String _compact(String raw) => raw.replaceAll(RegExp(r'\s+'), '');
@@ -420,7 +447,10 @@ final _yearHeaderPattern = RegExp(r'^(20\d{2})年?$');
 
 String? _nextLine(List<String> lines, int index) {
   for (var i = index + 1; i < lines.length && i <= index + 2; i++) {
-    if (lines[i].isNotEmpty && !_yearHeaderPattern.hasMatch(lines[i])) {
+    // A year header belongs to the next section, so the amount of that
+    // section must never be read as this row's amount.
+    if (_yearHeaderPattern.hasMatch(lines[i])) return null;
+    if (lines[i].isNotEmpty) {
       return lines[i];
     }
   }

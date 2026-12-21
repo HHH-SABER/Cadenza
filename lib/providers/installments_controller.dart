@@ -192,7 +192,7 @@ class InstallmentsController
       );
       normalizedPlan = plan.copyWith(
         totalPrincipal: _round2(
-          customPeriodAmounts.fold<double>(0, (sum, e) => sum + e),
+          schedules.fold<double>(0, (sum, s) => sum + s.principalAmount),
         ),
         totalFee: 0,
         feeMode: InstallmentFeeMode.interestFree,

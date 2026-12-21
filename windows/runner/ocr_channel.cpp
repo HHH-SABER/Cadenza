@@ -3,11 +3,13 @@
 #include <unknwn.h>
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Globalization.h>
 #include <winrt/Windows.Graphics.Imaging.h>
 #include <winrt/Windows.Media.Ocr.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.Storage.Streams.h>
 
+#include <algorithm>
 #include <string>
 #include <thread>
 #include <utility>
@@ -41,16 +43,103 @@ void Recognize(const winrt::hstring& path, PendingOcr* pending) {
     const auto decoder =
         winrt::Windows::Graphics::Imaging::BitmapDecoder::CreateAsync(stream)
             .get();
-    const auto bitmap = decoder.GetSoftwareBitmapAsync().get();
-    const auto engine =
-        winrt::Windows::Media::Ocr::OcrEngine::TryCreateFromUserProfileLanguages();
+
+    winrt::Windows::Media::Ocr::OcrEngine engine{nullptr};
+    const winrt::Windows::Globalization::Language zh_hans(L"zh-Hans-CN");
+    if (winrt::Windows::Media::Ocr::OcrEngine::IsLanguageSupported(zh_hans)) {
+      engine = winrt::Windows::Media::Ocr::OcrEngine::TryCreateFromLanguage(
+          zh_hans);
+    }
     if (engine == nullptr) {
-      pending->error = "No OCR engine for the user profile languages.";
+      engine =
+          winrt::Windows::Media::Ocr::OcrEngine::TryCreateFromUserProfileLanguages();
+    }
+    if (engine == nullptr) {
+      pending->error =
+          "No OCR engine available. Please install a Windows OCR language "
+          "pack (e.g. zh-Hans-CN).";
       return;
     }
-    const auto result = engine.RecognizeAsync(bitmap).get();
-    for (const auto& line : result.Lines()) {
-      pending->lines.push_back(winrt::to_string(line.Text()));
+
+    const uint32_t max_dim =
+        winrt::Windows::Media::Ocr::OcrEngine::MaxImageDimension();
+    const uint32_t src_w = decoder.PixelWidth();
+    const uint32_t src_h = decoder.PixelHeight();
+
+    if (src_w <= max_dim && src_h <= max_dim) {
+      const auto bitmap = decoder.GetSoftwareBitmapAsync().get();
+      const auto result = engine.RecognizeAsync(bitmap).get();
+      for (const auto& line : result.Lines()) {
+        pending->lines.push_back(winrt::to_string(line.Text()));
+      }
+      return;
+    }
+
+    uint32_t scaled_w = src_w;
+    uint32_t scaled_h = src_h;
+    if (src_w > max_dim) {
+      scaled_w = max_dim;
+      scaled_h = std::max<uint32_t>(
+          1, static_cast<uint32_t>(static_cast<uint64_t>(src_h) * max_dim /
+                                   src_w));
+    }
+
+    // Windows refuses images taller/wider than MaxImageDimension, so a long
+    // screenshot is scaled down and read as overlapping vertical tiles.
+    const uint32_t tile_h = std::min<uint32_t>(max_dim, scaled_h);
+    const uint32_t overlap_px = 120;
+    const uint32_t step = (tile_h > overlap_px) ? (tile_h - overlap_px) : tile_h;
+
+    for (uint32_t y = 0; y < scaled_h;) {
+      const uint32_t h = std::min<uint32_t>(tile_h, scaled_h - y);
+      winrt::Windows::Graphics::Imaging::BitmapTransform transform;
+      transform.ScaledWidth(scaled_w);
+      transform.ScaledHeight(scaled_h);
+      transform.Bounds({0, y, scaled_w, h});
+      const auto bitmap =
+          decoder
+              .GetSoftwareBitmapAsync(
+                  decoder.BitmapPixelFormat(), decoder.BitmapAlphaMode(),
+                  transform,
+                  winrt::Windows::Graphics::Imaging::ExifOrientationMode::
+                      RespectExifOrientation,
+                  winrt::Windows::Graphics::Imaging::ColorManagementMode::
+                      DoNotColorManage)
+              .get();
+      const auto result = engine.RecognizeAsync(bitmap).get();
+
+      std::vector<std::string> chunk_lines;
+      for (const auto& line : result.Lines()) {
+        chunk_lines.push_back(winrt::to_string(line.Text()));
+      }
+
+      // The overlap band is read twice; drop the lines the previous tile
+      // already contributed.
+      const size_t tail = pending->lines.size();
+      const size_t head = chunk_lines.size();
+      size_t overlap = 0;
+      for (size_t count = std::min<size_t>(6, std::min(tail, head)); count > 0;
+           --count) {
+        bool matches = true;
+        for (size_t i = 0; i < count; ++i) {
+          if (pending->lines[tail - count + i] != chunk_lines[i]) {
+            matches = false;
+            break;
+          }
+        }
+        if (matches) {
+          overlap = count;
+          break;
+        }
+      }
+      for (size_t i = overlap; i < head; ++i) {
+        pending->lines.push_back(chunk_lines[i]);
+      }
+
+      if (y + h >= scaled_h) {
+        break;
+      }
+      y += step;
     }
   } catch (const winrt::hresult_error& error) {
     pending->error = winrt::to_string(error.message());

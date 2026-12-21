@@ -87,6 +87,9 @@ class DesktopTrayService {
     });
   }
 
+  /// Unregisters the handler set by [init]; safe without the native channel.
+  void clearCloseHandler() => _channel.setMethodCallHandler(null);
+
   Future<void> setCloseBehavior(DesktopCloseBehavior behavior) =>
       _invoke('setCloseBehavior', behavior.key);
 

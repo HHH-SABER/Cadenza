@@ -890,15 +890,15 @@ Future<void> _pickReminderTime(
 
 /// Switches language and re-schedules reminders so their text follows it.
 Future<void> _changeLanguage(BuildContext context, Locale locale) async {
-  final subs = ProviderScope.containerOf(
-    context,
-    listen: false,
-  ).read(subsControllerProvider.notifier);
+  final container = ProviderScope.containerOf(context, listen: false);
+  final subs = container.read(subsControllerProvider.notifier);
+  final installments = container.read(installmentsControllerProvider.notifier);
   // Start the switch before popping: context may belong to the sheet.
   final switched = context.setLocale(locale);
   Navigator.pop(context);
   await switched;
-  await subs.scheduleNotifications();
+  await subs.forceRescheduleNotifications();
+  await installments.forceRescheduleNotifications();
 }
 
 class _SettingsSection extends StatelessWidget {

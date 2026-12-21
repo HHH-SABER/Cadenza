@@ -880,6 +880,9 @@
 		"total_match": "Matches the total in the screenshot",
 		"total_mismatch": "Does not match the total in the screenshot — please check the amounts",
 		"unparsed": "{} lines could not be read; add them by hand",
-		"create": "Create installment bill"
+		"create": "Create installment bill",
+		"add_more_screenshots": "Add screenshots",
+		"duplicate_warning": "An active installment plan for \"{}\" already exists. Confirming will create a separate plan.",
+		"unparsed_more": "+{} more lines"
 	}
 }

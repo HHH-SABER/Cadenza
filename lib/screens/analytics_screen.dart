@@ -67,6 +67,18 @@ class AnalyticsScreen extends HookConsumerWidget {
     final wrappedYear = ref.watch(
       wrappedStatsProvider.select((stats) => stats?.year),
     );
+    final now = ref.watch(clockNowProvider);
+    final dayKey = DateTime(now.year, now.month, now.day);
+
+    useOnAppLifecycleStateChange((_, state) {
+      if (state != AppLifecycleState.resumed) return;
+      final current = DateTime.now();
+      if (current.year != dayKey.year ||
+          current.month != dayKey.month ||
+          current.day != dayKey.day) {
+        ref.invalidate(clockNowProvider);
+      }
+    });
 
     // Sorting, grouping and the ledger summary are the expensive part of this
     // screen; recompute them only when an input actually changes.
@@ -80,8 +92,9 @@ class AnalyticsScreen extends HookConsumerWidget {
               transactions: transactions,
               settings: settings,
               period: period.value,
+              now: now,
             ),
-      [slices, transactions, settings, period.value],
+      [slices, transactions, settings, period.value, dayKey],
     );
 
     return Scaffold(
@@ -333,7 +346,7 @@ class AnalyticsScreen extends HookConsumerWidget {
               ),
               const SizedBox(height: 32),
               _PaymentMethodsSection(
-                groups: groupByPaymentMethod(sorted),
+                groups: data.paymentMethodGroups,
                 currency: displaySymbol,
                 multiplier: multiplier,
               ),
@@ -450,6 +463,7 @@ class _AnalyticsData {
     required this.ecoGroups,
     required this.currencyExposures,
     required this.categoryGroups,
+    required this.paymentMethodGroups,
   });
 
   final Currency displayCurrency;
@@ -466,6 +480,7 @@ class _AnalyticsData {
   final List<_EcoGroup> ecoGroups;
   final List<_CurrencyExposure> currencyExposures;
   final List<_CategoryGroup> categoryGroups;
+  final List<PaymentGroup> paymentMethodGroups;
 }
 
 (DateTime start, DateTime endExclusive) _txWindow(_Period period, DateTime now) {
@@ -489,8 +504,8 @@ _AnalyticsData _computeAnalyticsData({
   required List<DailyTransaction> transactions,
   required SettingsViewModel settings,
   required _Period period,
+  required DateTime now,
 }) {
-  final now = DateTime.now();
   final displayCurrency = settings.effectiveDisplayCurrency;
   final displaySymbol = displayCurrency.displaySymbol;
   final activeRaw = slices.activeOnly;
@@ -558,6 +573,7 @@ _AnalyticsData _computeAnalyticsData({
     ecoGroups: _groupByEcosystem(activeRaw, settings, multiplier),
     currencyExposures: _groupByBillingCurrency(activeRaw, settings, multiplier),
     categoryGroups: _groupByCategory(sorted, multiplier),
+    paymentMethodGroups: groupByPaymentMethod(sorted),
   );
 }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -47,6 +49,24 @@ class _PeriodRow {
   void dispose() => controller.dispose();
 }
 
+/// The day of month most periods fall on, so a bill whose first row was
+/// clamped to a shorter month still gets the real repayment day.
+int _mostCommonRepaymentDay(List<DateTime> dates) {
+  final counts = <int, int>{};
+  for (final date in dates) {
+    counts.update(date.day, (value) => value + 1, ifAbsent: () => 1);
+  }
+  var bestDay = dates.first.day;
+  var bestCount = 0;
+  for (final entry in counts.entries) {
+    if (entry.value > bestCount) {
+      bestDay = entry.key;
+      bestCount = entry.value;
+    }
+  }
+  return bestDay;
+}
+
 class ScreenshotImportSheet extends ConsumerStatefulWidget {
   const ScreenshotImportSheet({
     super.key,
@@ -90,7 +110,7 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
     return 'screenshot_import.default_title'.tr(args: [provider]);
   }
 
-  Future<void> _pickAndRecognize() async {
+  Future<void> _pickAndRecognize({bool append = false}) async {
     setState(() {
       _busy = true;
       _error = null;
@@ -108,21 +128,47 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
       if (!mounted) return;
       if (files.isEmpty) return;
 
+      final hasExisting = append && _rows.isNotEmpty;
+      var carryYear = append && _rows.isNotEmpty
+          ? _rows.last.dueDate.year
+          : null;
       final drafts = <ScreenshotBillDraft>[];
       for (final file in files) {
         final lines = await widget.ocr.recognizeLines(file.path);
         if (!mounted) return;
-        drafts.add(
-          parseScreenshotBill(lines, fileName: p.basename(file.path)),
+        final draft = parseScreenshotBill(
+          lines,
+          fileName: file.name.isNotEmpty ? file.name : p.basename(file.path),
+          initialYear: carryYear,
         );
+        carryYear = draft.lastYear ?? carryYear;
+        drafts.add(draft);
       }
-      final merged = mergeScreenshotBillDrafts(drafts);
+      final merged = hasExisting
+          ? mergeScreenshotBillDrafts([
+              ScreenshotBillDraft(
+                providerType: _providerType,
+                providerName: _providerNameController.text.trim(),
+                periods: [
+                  for (final row in _rows)
+                    if (row.amount != null && row.amount! > 0)
+                      BillPeriodDraft(
+                        dueDate: row.dueDate,
+                        amount: row.amount!,
+                      ),
+                ],
+                detectedTotal: _detectedTotal,
+                unparsedLines: _unparsed,
+              ),
+              ...drafts,
+            ])
+          : mergeScreenshotBillDrafts(drafts);
       if (!mounted) return;
       if (merged.periods.isEmpty) {
         setState(() => _error = 'screenshot_import.empty'.tr());
         return;
       }
-      setState(() => _applyDraft(merged));
+      setState(() => _applyDraft(merged, keepTitle: hasExisting));
     } catch (e) {
       if (!mounted) return;
       setState(
@@ -133,7 +179,7 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
     }
   }
 
-  void _applyDraft(ScreenshotBillDraft draft) {
+  void _applyDraft(ScreenshotBillDraft draft, {bool keepTitle = false}) {
     for (final row in _rows) {
       row.dispose();
     }
@@ -145,7 +191,7 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
       ]);
     _providerType = draft.providerType;
     _providerNameController.text = draft.providerName;
-    _titleController.text = _defaultTitle();
+    if (!keepTitle) _titleController.text = _defaultTitle();
     _detectedTotal = draft.detectedTotal;
     _unparsed = draft.unparsedLines;
     _recognized = true;
@@ -214,7 +260,6 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
         providerType: _providerType,
         providerName: _providerNameController.text.trim(),
         title: title.isEmpty ? _defaultTitle() : title,
-        category: 'other',
         currency: currency?.name,
         totalPrincipal: _total,
         downPayment: 0,
@@ -222,7 +267,9 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
         totalPeriods: periods.length,
         purchaseDate: DateTime.now(),
         firstDueDate: periods.first.dueDate,
-        repaymentDay: periods.first.dueDate.day,
+        repaymentDay: _mostCommonRepaymentDay([
+          for (final item in periods) item.dueDate,
+        ]),
         reminderLeadDays: const <int>[0, 1, 3],
         createdAt: DateTime.now(),
       );
@@ -381,6 +428,23 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
     final detected = _detectedTotal;
     final matches = detected == null || (detected - _total).abs() < 0.01;
 
+    final existingPlans = ref.watch(
+      installmentsControllerProvider.select((s) => s.value),
+    );
+    final typedProviderName = _providerNameController.text.trim();
+    final isDuplicate = existingPlans?.any((item) {
+          if (item.plan.status != InstallmentPlanStatus.active) return false;
+          if (item.plan.providerType != _providerType) return false;
+          if (_providerType != InstallmentProviderType.custom) return true;
+          final existingName = item.plan.providerName.trim().toLowerCase();
+          return typedProviderName.isNotEmpty &&
+              existingName == typedProviderName.toLowerCase();
+        }) ??
+        false;
+    final displayProvider = _providerType == InstallmentProviderType.custom
+        ? typedProviderName
+        : 'installments.${_providerType.key}'.tr();
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Column(
@@ -402,11 +466,31 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
             ],
             onChanged: (value) {
               if (value == null) return;
+              final oldType = _providerType;
+              final oldDefaultProvider = 'installments.${oldType.key}'.tr();
+              final oldDefaultTitle = _defaultTitle();
+              final currentProvider = _providerNameController.text.trim();
+              final currentTitle = _titleController.text.trim();
+              final isBuiltInName =
+                  currentProvider == '花呗' ||
+                  currentProvider == '京东白条' ||
+                  currentProvider == 'Huabei' ||
+                  currentProvider == 'JD Baitiao' ||
+                  currentProvider == 'installments.huabei'.tr() ||
+                  currentProvider == 'installments.jd_baitiao'.tr();
+              final replaceProvider =
+                  currentProvider.isEmpty ||
+                  currentProvider == oldDefaultProvider ||
+                  isBuiltInName;
+              final replaceTitle =
+                  currentTitle.isEmpty || currentTitle == oldDefaultTitle;
               setState(() {
                 _providerType = value;
-                if (_providerNameController.text.trim().isEmpty) {
+                if (replaceProvider) {
                   _providerNameController.text = 'installments.${value.key}'
                       .tr();
+                }
+                if (replaceTitle) {
                   _titleController.text = _defaultTitle();
                 }
               });
@@ -467,6 +551,37 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
               ],
             ),
           ),
+          if (isDuplicate) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: cs.secondaryContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    size: 20,
+                    color: cs.onSecondaryContainer,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'screenshot_import.duplicate_warning'.tr(
+                        args: [displayProvider],
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (_unparsed.isNotEmpty) ...[
             const SizedBox(height: 12),
             Container(
@@ -490,6 +605,15 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
                   for (final line in _unparsed.take(4))
                     Text(
                       line,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  if (_unparsed.length > 4)
+                    Text(
+                      'screenshot_import.unparsed_more'.tr(
+                        args: ['${_unparsed.length - 4}'],
+                      ),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: cs.onSurfaceVariant,
                       ),
@@ -556,10 +680,22 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
             ),
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _busy ? null : _addRow,
-              icon: const Icon(Icons.add),
-              label: Text('screenshot_import.add_period'.tr()),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed: _busy ? null : _addRow,
+                  icon: const Icon(Icons.add),
+                  label: Text('screenshot_import.add_period'.tr()),
+                ),
+                TextButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => unawaited(_pickAndRecognize(append: true)),
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: Text('screenshot_import.add_more_screenshots'.tr()),
+                ),
+              ],
             ),
           ),
         ],

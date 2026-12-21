@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.9+92] - 2026-12-21
+
+### 中文
+
+* **增强：Windows 长截图自动分片识别与中文优先：** 超过系统 OCR 尺寸上限（约 2600px）的手机长截图会自动等比缩放并带重叠纵向分片识别去重；优先选用简体中文语言包，并在缺失时给出更清晰的提示。
+* **修复：Android 双栏账单 OCR 行排序更稳：** 按视觉行容差聚类后再左右排序，避免右侧金额比左侧标签高几像素时错位。
+* **修复：截图录入跨年与日期边界：** 支持刚逾期 14 天内的账单保持当年、多张截图跨年自动衔接年份、2 月不存在日期自动钳位、跨年标题不再误取下一年金额，并支持「12月20日应还 317.58」同行无「元」格式。
+* **增强：截图录入核对页体验：** 新增「追加截图」、切换渠道自动联动默认名称与标题、已有同渠道未结清计划时温和提醒防重复记账、超过 4 行未识别文本提示剩余行数、采用出现最多的众数还款日，并消除分期计划总金额可能出现的 `0.01` 舍入差。
+* **修复：通知同步更可靠：** 首次清理提醒失败不再被静默吞掉；WebDAV / 扫码恢复及切换语言后同时强刷订阅与分期账单提醒。
+* **修复：统计页跨午夜自动刷新与数据库时间一致：** 统计页纳入日期变化键并缓存支付方式分组，数据库写入与按月范围查询统一为本地时间格式，桌面关闭守卫销毁时清理托盘回调。
+
+### English
+
+* **Improved: Windows long-screenshot OCR tiling & Chinese preference:** Long mobile screenshots exceeding the Windows OCR max dimension (~2600 px) are now scaled and processed in overlapping vertical tiles with deduplication, preferring `zh-Hans-CN` when available.
+* **Fixed: Android two-column OCR line ordering:** Lines are now clustered into visual rows with vertical tolerance before sorting left to right, preventing slightly higher right-column amounts from jumping ahead of left-column labels.
+* **Fixed: screenshot bill parser date and year edge cases:** Recent overdue bills (within 14 days) stay in the current year, consecutive screenshots carry forward the running year, invalid February days clamp to month-end, year headers stop lookahead searches, and same-line amounts without "元" (e.g. `12月20日应还 317.58`) are recognized.
+* **Improved: screenshot import review UX:** Added "Add screenshots", automatic default provider/title syncing when switching providers, a non-blocking duplicate active-plan warning, overflow count for unparsed lines beyond 4, mode-based repayment day, and exact rounded principal totals matching schedule rows.
+* **Fixed: notification sync reliability:** Errors in `cancelNotificationsInRange` now propagate so failed first-run cleanup invalidates the cache; WebDAV/QR restore and language switches now force-reschedule both subscription and installment reminders.
+* **Fixed: analytics rollover caching, DB date normalization & tray cleanup:** Analytics memoization now keys on the current day and caches payment-method groups, DB inserts/updates/range queries normalize dates to local ISO-8601, and `DesktopCloseGuard.dispose()` clears the tray close handler.
+
 ## [2.3.8+91] - 2026-12-21
 
 ### 中文

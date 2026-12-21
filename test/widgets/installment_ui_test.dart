@@ -338,7 +338,7 @@ void main() {
       }
       expect(tester.widget<SwitchListTile>(downPaymentSwitch).value, isTrue);
 
-      await _tapVisible(tester, find.text('12'));
+      await _tapVisible(tester, find.widgetWithText(ChoiceChip, '12'));
       await _tapVisible(tester, find.text('每期费率 (%)'));
       await _enterField(tester, '每期费率 (%)', '0.6');
 

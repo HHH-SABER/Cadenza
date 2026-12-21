@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:riverpod_annotation/experimental/persist.dart';
@@ -86,12 +88,22 @@ final Provider<LocalDbSyncHooks> localDbSyncHooksProvider =
           } catch (_) {}
           try {
             await ref.read(subsControllerProvider.future);
+            unawaited(
+              ref
+                  .read(subsControllerProvider.notifier)
+                  .forceRescheduleNotifications(),
+            );
           } catch (_) {}
           try {
             await ref.read(transactionsControllerProvider.future);
           } catch (_) {}
           try {
             await ref.read(installmentsControllerProvider.future);
+            unawaited(
+              ref
+                  .read(installmentsControllerProvider.notifier)
+                  .forceRescheduleNotifications(),
+            );
           } catch (_) {}
           try {
             await ref.read(brandsProvider.future);

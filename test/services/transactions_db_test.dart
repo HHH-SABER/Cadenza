@@ -816,6 +816,33 @@ void main() {
 
     await db.close();
   });
+
+  test('normalizes UTC dates to local ISO-8601 for range queries', () async {
+    final db = TransactionsDb(
+      dbPath: inMemoryDatabasePath,
+      factory: databaseFactoryFfi,
+    );
+    await db.open();
+
+    final utcDate = DateTime.utc(2026, 12, 1, 0, 30);
+    await db.insert(
+      DailyTransaction(
+        id: 'utc-1',
+        amount: 42,
+        type: TransactionType.expense,
+        category: 'other',
+        date: utcDate,
+      ),
+    );
+
+    final local = utcDate.toLocal();
+    final monthStart = DateTime(local.year, local.month);
+    final monthEnd = DateTime(local.year, local.month + 1);
+    final hits = await db.getBetween(monthStart, monthEnd);
+    expect(hits.map((tx) => tx.id), ['utc-1']);
+
+    await db.close();
+  });
 }
 
 InstallmentPlan _buildPlan({

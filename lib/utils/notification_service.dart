@@ -317,16 +317,12 @@ class LocalNotificationService implements NotificationService {
   @override
   Future<void> cancelNotificationsInRange(int minId, int maxId) async {
     if (!_isSupported) return;
-    try {
-      final pending = await flutterLocalNotificationsPlugin
-          .pendingNotificationRequests();
-      for (final req in pending) {
-        if (req.id >= minId && req.id <= maxId) {
-          await flutterLocalNotificationsPlugin.cancel(id: req.id);
-        }
+    final pending = await flutterLocalNotificationsPlugin
+        .pendingNotificationRequests();
+    for (final req in pending) {
+      if (req.id >= minId && req.id <= maxId) {
+        await flutterLocalNotificationsPlugin.cancel(id: req.id);
       }
-    } catch (_) {
-      // Best-effort cleanup: a failing plugin call must not block planning.
     }
   }
 

@@ -169,17 +169,26 @@ class TransactionsDb {
     final rows = await db.query(
       tableName,
       where: 'date >= ? AND date < ?',
-      whereArgs: [start.toIso8601String(), endExclusive.toIso8601String()],
+      whereArgs: [
+        start.toLocal().toIso8601String(),
+        endExclusive.toLocal().toIso8601String(),
+      ],
       orderBy: 'date DESC, rowid DESC',
     );
     return rows.map(DailyTransaction.fromMap).toList();
+  }
+
+  Map<String, Object?> _toDbMap(DailyTransaction tx) {
+    final map = tx.toMap();
+    map['date'] = tx.date.toLocal().toIso8601String();
+    return map;
   }
 
   Future<void> insert(DailyTransaction tx) async {
     final db = await _ensureOpen();
     await db.insert(
       tableName,
-      tx.toMap(),
+      _toDbMap(tx),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
@@ -188,7 +197,7 @@ class TransactionsDb {
     final db = await _ensureOpen();
     await db.update(
       tableName,
-      tx.toMap(),
+      _toDbMap(tx),
       where: 'id = ?',
       whereArgs: [tx.id],
     );

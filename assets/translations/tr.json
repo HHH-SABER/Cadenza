@@ -880,6 +880,9 @@
 		"total_match": "Görüntüdeki toplamla eşleşiyor",
 		"total_mismatch": "Görüntüdeki toplamla eşleşmiyor — tutarları kontrol edin",
 		"unparsed": "{} satır okunamadı; elle ekleyin",
-		"create": "Taksit faturası oluştur"
+		"create": "Taksit faturası oluştur",
+		"add_more_screenshots": "Ekran görüntüsü ekle",
+		"duplicate_warning": "\"{}\" için zaten aktif bir taksit planı var. Onaylamak ayrı bir plan oluşturacaktır.",
+		"unparsed_more": "+{} satır daha"
 	}
 }

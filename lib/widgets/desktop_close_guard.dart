@@ -56,6 +56,9 @@ class _DesktopCloseGuardState extends ConsumerState<DesktopCloseGuard> {
 
   @override
   void dispose() {
+    if (_trayInitialized) {
+      DesktopTrayService.instance.clearCloseHandler();
+    }
     final completer = _lockedDialogCompleter;
     if (completer != null && !completer.isCompleted) {
       completer.complete(null);

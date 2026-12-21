@@ -87,6 +87,19 @@ class _UnsupportedOcr implements OcrService {
       const <String>[];
 }
 
+class _MappedOcr implements OcrService {
+  _MappedOcr(this.linesByPath);
+
+  final Map<String, List<String>> linesByPath;
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  Future<List<String>> recognizeLines(String imagePath) async =>
+      linesByPath[imagePath] ?? const <String>[];
+}
+
 class _Harness {
   _Harness({required this.container, required this.db, required this.dir});
 
@@ -328,5 +341,192 @@ void main() {
     // Completing after unmount must not touch the disposed state.
     completer.complete(lines);
     await tester.pump();
+  });
+
+  testWidgets('switching the provider updates the default name and title', (
+    tester,
+  ) async {
+    final h = (await tester.runAsync(_loadHarness))!;
+    addTearDown(h.dispose);
+
+    final lines = File('test/fixtures/ocr_baitiao_lines.txt').readAsLinesSync();
+    await _pumpSheet(
+      tester,
+      h.container,
+      ocr: _FakeOcr(lines),
+      pickFiles: () async => [
+        XFile('C:/tmp/Screenshot_20261217_155259_com_jd_jrapp_WebActiv.jpg'),
+      ],
+    );
+
+    await tester.tap(find.text('选择截图'));
+    await _waitUntil(
+      tester,
+      () => find.text('创建分期账单').evaluate().isNotEmpty,
+      reason: 'The review screen never appeared',
+    );
+
+    expect(find.widgetWithText(TextField, '京东白条'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '京东白条总待还账单'), findsOneWidget);
+
+    await tester.tap(
+      find.byType(DropdownButtonFormField<InstallmentProviderType>),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('花呗').last);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextField, '花呗'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '花呗总待还账单'), findsOneWidget);
+  });
+
+  testWidgets('uses the most common repayment day of the recognized periods', (
+    tester,
+  ) async {
+    final h = (await tester.runAsync(_loadHarness))!;
+    addTearDown(h.dispose);
+
+    await _pumpSheet(
+      tester,
+      h.container,
+      ocr: _FakeOcr(const <String>[
+        '2027年',
+        '剩余待还 100.00 元，还款日 2 月 28 日',
+        '剩余待还 200.00 元，还款日 3 月 31 日',
+        '剩余待还 300.00 元，还款日 5 月 31 日',
+      ]),
+      pickFiles: () async => [XFile('C:/tmp/bill.png')],
+    );
+
+    await tester.tap(find.text('选择截图'));
+    await _waitUntil(
+      tester,
+      () => find.text('创建分期账单').evaluate().isNotEmpty,
+      reason: 'The review screen never appeared',
+    );
+
+    await tester.tap(find.text('创建分期账单'));
+    await _waitUntil(
+      tester,
+      () => h.plans.isNotEmpty,
+      reason: 'The plan was never created',
+    );
+
+    final created = h.plans.single;
+    expect(created.schedules, hasLength(3));
+    expect(created.schedules.first.dueDate, DateTime(2027, 2, 28));
+    // The first row is clamped to February, so the day must come from the
+    // periods that share one instead of from the first row alone.
+    expect(created.plan.repaymentDay, 31);
+  });
+
+  testWidgets('warns when an active plan of the same provider already exists', (
+    tester,
+  ) async {
+    final h = (await tester.runAsync(_loadHarness))!;
+    addTearDown(h.dispose);
+
+    await tester.runAsync(() async {
+      await h.container
+          .read(installmentsControllerProvider.notifier)
+          .createPlan(
+            plan: InstallmentPlan(
+              id: InstallmentPlan.newId(),
+              providerType: InstallmentProviderType.baitiao,
+              providerName: '京东白条',
+              title: '已有账单',
+              totalPrincipal: 100,
+              totalPeriods: 1,
+              purchaseDate: DateTime(2026, 12),
+              firstDueDate: DateTime(2027, 1, 21),
+              repaymentDay: 21,
+              createdAt: DateTime(2026, 12),
+            ),
+            customPeriodAmounts: const <double>[100],
+            customDueDates: [DateTime(2027, 1, 21)],
+          );
+    });
+
+    final lines = File('test/fixtures/ocr_baitiao_lines.txt').readAsLinesSync();
+    await _pumpSheet(
+      tester,
+      h.container,
+      ocr: _FakeOcr(lines),
+      pickFiles: () async => [
+        XFile('C:/tmp/Screenshot_20261217_155259_com_jd_jrapp_WebActiv.jpg'),
+      ],
+    );
+
+    expect(find.textContaining('检测到已有'), findsNothing);
+
+    await tester.tap(find.text('选择截图'));
+    await _waitUntil(
+      tester,
+      () => find.text('创建分期账单').evaluate().isNotEmpty,
+      reason: 'The review screen never appeared',
+    );
+
+    expect(find.textContaining('检测到已有'), findsOneWidget);
+  });
+
+  testWidgets('appending screenshots merges the new periods into the list', (
+    tester,
+  ) async {
+    final h = (await tester.runAsync(_loadHarness))!;
+    addTearDown(h.dispose);
+
+    final ocr = _MappedOcr({
+      'C:/tmp/first.png': const <String>[
+        '2027年',
+        '剩余待还 100.00 元，还款日 2 月 28 日',
+        '剩余待还 200.00 元，还款日 3 月 31 日',
+      ],
+      'C:/tmp/second.png': const <String>[
+        '剩余待还 300.00 元，还款日 4 月 30 日',
+        '剩余待还 400.00 元，还款日 5 月 31 日',
+      ],
+    });
+    var picks = 0;
+    await _pumpSheet(
+      tester,
+      h.container,
+      ocr: ocr,
+      pickFiles: () async {
+        picks++;
+        return picks == 1
+            ? [XFile('C:/tmp/first.png')]
+            : [XFile('C:/tmp/second.png')];
+      },
+    );
+
+    await tester.tap(find.text('选择截图'));
+    await _waitUntil(
+      tester,
+      () => find.text('创建分期账单').evaluate().isNotEmpty,
+      reason: 'The review screen never appeared',
+    );
+    expect(find.textContaining('300.00'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('追加截图'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('追加截图'));
+    await _waitUntil(
+      tester,
+      () => find.textContaining('1000.00').evaluate().isNotEmpty,
+      reason: 'The appended periods never showed up',
+    );
+    expect(find.widgetWithText(TextField, '400'), findsOneWidget);
+
+    await tester.tap(find.text('创建分期账单'));
+    await _waitUntil(
+      tester,
+      () => h.plans.isNotEmpty,
+      reason: 'The plan was never created',
+    );
+
+    final created = h.plans.single;
+    expect(created.schedules, hasLength(4));
+    expect(created.schedules.first.dueDate, DateTime(2027, 2, 28));
+    expect(created.schedules.last.dueDate, DateTime(2027, 5, 31));
   });
 }

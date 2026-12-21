@@ -270,4 +270,82 @@ void main() {
       expect(merged.periods, hasLength(2));
     });
   });
+
+  group('regressions', () {
+    test('an overdue bill imported a few days late stays in this year', () {
+      final draft = parseScreenshotBill(
+        const ['剩余待还138.83元，还款日12月21日'],
+        now: DateTime(2026, 12, 22),
+      );
+
+      expect(draft.periods.single.dueDate, DateTime(2026, 12, 21));
+    });
+
+    test('a second screenshot continues the year of the first one', () {
+      final first = parseScreenshotBill(
+        const [
+          '2028年',
+          '1月待还',
+          '剩余待还52.47元，还款日1月21日',
+          '2月待还',
+          '剩余待还52.47元，还款日2月21日',
+        ],
+        now: DateTime(2026, 12, 19),
+      );
+
+      expect(first.lastYear, 2028);
+
+      final second = parseScreenshotBill(
+        const ['剩余待还10.41元，还款日3月21日'],
+        now: DateTime(2026, 12, 19),
+        initialYear: first.lastYear,
+      );
+
+      expect(second.periods.single.dueDate, DateTime(2028, 3, 21));
+    });
+
+    test('an impossible due day is clamped to the end of the month', () {
+      final direct = parseScreenshotBill(
+        const ['2027年', '剩余待还10元，还款日2月30日'],
+        now: DateTime(2026, 12, 19),
+      );
+      final leap = parseScreenshotBill(
+        const ['2028年', '剩余待还10元，还款日2月31日'],
+        now: DateTime(2026, 12, 19),
+      );
+      final fromMonthOnly = parseScreenshotBill(
+        const [
+          '2027年',
+          '剩余待还10元，还款日1月31日',
+          '2月账单累计中(元)',
+          '20.00',
+        ],
+        now: DateTime(2026, 12, 19),
+      );
+
+      expect(direct.periods.single.dueDate, DateTime(2027, 2, 28));
+      expect(leap.periods.single.dueDate, DateTime(2028, 2, 29));
+      expect(fromMonthOnly.periods.last.dueDate, DateTime(2027, 2, 28));
+    });
+
+    test('a year header stops the search for the amount below a row', () {
+      final draft = parseScreenshotBill(
+        const ['12月20日前应还(元)', '2027年', '317.58'],
+        now: DateTime(2026, 12, 19),
+      );
+
+      expect(draft.periods, isEmpty);
+      expect(draft.unparsedLines, contains('12月20日前应还(元)'));
+    });
+
+    test('reads an amount written on the same line as the due date', () {
+      final draft = parseScreenshotBill(
+        const ['12月20日应还 317.58'],
+        now: DateTime(2026, 12, 19),
+      );
+
+      expect(draft.periods.single.amount, 317.58);
+      expect(draft.periods.single.dueDate, DateTime(2026, 12, 20));
+    });
+  });
 }
