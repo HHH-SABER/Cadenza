@@ -6,6 +6,7 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <memory>
 
 // Reads the text of an image with the OCR engine built into Windows.
@@ -27,12 +28,17 @@ class OcrChannel {
   // Finishes the request carried by |lparam|; call on the platform thread.
   void CompletePending(LPARAM lparam);
 
+  // Deletes the request carried by |lparam| without completing it; used when
+  // the channel is already gone but a worker result is still in the queue.
+  static void DiscardPending(LPARAM lparam);
+
  private:
   void HandleMethodCall(
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
 
   HWND hwnd_;
+  std::shared_ptr<std::atomic<bool>> alive_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 };
 

@@ -271,6 +271,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case OcrChannel::kResultMessage:
       if (ocr_channel_) {
         ocr_channel_->CompletePending(lparam);
+      } else {
+        OcrChannel::DiscardPending(lparam);
       }
       return 0;
 

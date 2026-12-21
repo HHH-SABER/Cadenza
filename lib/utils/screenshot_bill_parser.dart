@@ -383,9 +383,12 @@ double? _firstAmount(String source) {
 
 /// A line that holds nothing but one amount, e.g. `1，633·12`.
 double? _standaloneAmount(String? line) {
-  if (line == null) return null;
+  if (line == null || line.isEmpty) return null;
+  // A line carrying a date or period wording ("12月待还", "共12期",
+  // "已还3期") describes the bill, it never is the amount itself.
+  if (RegExp('[年月日期]').hasMatch(line)) return null;
   final match = RegExp(
-    r'^[^0-9]{0,4}([0-9][0-9.,，．·•]*[0-9]|[0-9])[^0-9]{0,4}$',
+    r'^[¥￥$€£₺(（【\[/+~·•\-]{0,3}([0-9][0-9.,，．·•]*[0-9]|[0-9])(?:元|[¥￥$€£₺)）】\]>›»])?$',
   ).firstMatch(line);
   if (match == null) return null;
   final token = match.group(1)!;

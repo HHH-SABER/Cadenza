@@ -63,6 +63,10 @@ class TransactionsController extends _$TransactionsController {
     String note = '',
     Currency? currency,
   }) async {
+    // Awaiting the controller's own future first guarantees build() has
+    // finished reading the database, so we never overwrite state with a
+    // stale list while the initial load is still in flight.
+    final current = await future;
     final db = await ref.read(transactionsDbProvider.future);
     final frozen = _rateAtCharge(currency);
     final tx = DailyTransaction(
@@ -78,13 +82,12 @@ class TransactionsController extends _$TransactionsController {
     );
     await db.insert(tx);
     ref.invalidate(transactionsInRangeProvider);
-    final current = state.value ?? const <DailyTransaction>[];
     state = AsyncData(_sorted([tx, ...current]));
   }
 
   Future<void> updateTransaction(DailyTransaction updated) async {
+    final current = await future;
     final db = await ref.read(transactionsDbProvider.future);
-    final current = state.value ?? const <DailyTransaction>[];
     final previous = current.where((t) => t.id == updated.id).firstOrNull;
     // A changed currency needs a fresh rate; an unchanged one keeps the
     // frozen value so history doesn't drift.
@@ -103,10 +106,10 @@ class TransactionsController extends _$TransactionsController {
   }
 
   Future<void> deleteTransaction(String id) async {
+    final current = await future;
     final db = await ref.read(transactionsDbProvider.future);
     await db.delete(id);
     ref.invalidate(transactionsInRangeProvider);
-    final current = state.value ?? const <DailyTransaction>[];
     state = AsyncData([
       for (final item in current)
         if (item.id != id) item,

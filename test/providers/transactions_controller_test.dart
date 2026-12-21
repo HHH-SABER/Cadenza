@@ -31,7 +31,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(sqfliteFfiInit);
 
-  Future<ProviderContainer> loaded() async {
+  Future<ProviderContainer> loaded({bool waitForBuild = true}) async {
     final dir = await Directory.systemTemp.createTemp('tx-controller');
     final db = TransactionsDb(
       dbPath: p.join(dir.path, 'transactions.db'),
@@ -56,7 +56,9 @@ void main() {
       await dir.delete(recursive: true);
     });
     await container.read(settingsControllerProvider.future);
-    await container.read(transactionsControllerProvider.future);
+    if (waitForBuild) {
+      await container.read(transactionsControllerProvider.future);
+    }
     return container;
   }
 
@@ -130,6 +132,60 @@ void main() {
     expect(summary.totalExpense, 0);
     expect(summary.expenseCount, 0);
     expect(summary.missingRateCount, 1);
+  });
+
+  test('mutations wait for build before writing', () async {
+    final container = await loaded(waitForBuild: false);
+    final db = await container.read(transactionsDbProvider.future);
+    final cnyTx = DailyTransaction(
+      id: DailyTransaction.newId(),
+      amount: 100,
+      type: TransactionType.expense,
+      category: 'food',
+      date: DateTime(2026, 12, 10),
+      currency: Currency.cny,
+    );
+    final otherTx = DailyTransaction(
+      id: DailyTransaction.newId(),
+      amount: 30,
+      type: TransactionType.expense,
+      category: 'other',
+      date: DateTime(2026, 12, 11),
+    );
+    await db.insert(cnyTx);
+    await db.insert(otherTx);
+
+    // Call the notifier without awaiting the controller's future first: the
+    // mutation must wait for build() instead of writing against an empty
+    // in-memory list.
+    await container
+        .read(transactionsControllerProvider.notifier)
+        .updateTransaction(
+          DailyTransaction(
+            id: cnyTx.id,
+            amount: 100,
+            type: TransactionType.expense,
+            category: 'food',
+            date: cnyTx.date,
+            currency: Currency.usd,
+          ),
+        );
+
+    // The changed currency froze the current USD rate onto the stored row.
+    final stored = (await db.getAll()).where((t) => t.id == cnyTx.id).single;
+    expect(stored.currency, Currency.usd);
+    expect(stored.fxRateAtCharge, 7.1);
+    expect(stored.fxBaseCurrency, Currency.cny);
+
+    // build() finished after the insert, so the state keeps both rows and
+    // reflects the update instead of being overwritten by a stale load.
+    final rowsNow = await container
+        .read(transactionsControllerProvider.future);
+    expect(rowsNow, hasLength(2));
+    final updated = rowsNow.where((t) => t.id == cnyTx.id).single;
+    expect(updated.currency, Currency.usd);
+    expect(updated.fxRateAtCharge, 7.1);
+    expect(rowsNow.where((t) => t.id == otherTx.id).single.amount, 30);
   });
 
   test('changing the currency of a row re-freezes the rate', () async {

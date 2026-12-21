@@ -65,10 +65,6 @@ class PlatformOcrService implements OcrService {
           return a.left.compareTo(b.left);
         });
         final lines = [for (final line in located) line.text];
-        debugPrint('OCR_RAW_COUNT ${lines.length}');
-        for (var i = 0; i < lines.length; i++) {
-          debugPrint('OCR_RAW[$i] ${lines[i]}');
-        }
         return lines;
       } finally {
         await recognizer.close();

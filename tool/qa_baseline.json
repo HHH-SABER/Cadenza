@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-12-14T08:33:10.498685Z",
+  "updatedAt": "2026-12-21T06:56:40.860776Z",
   "rules": {
-    "PERF_BROAD_REF_WATCH": 23,
+    "PERF_BROAD_REF_WATCH": 10,
     "A11Y_ICON_TOOLTIP": 3
   }
 }

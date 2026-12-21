@@ -13,6 +13,7 @@ import '../models/money.dart';
 import '../models/settings_view_model.dart';
 import '../providers/app_lock.dart';
 import '../providers/exchange_rate_provider.dart';
+import '../providers/installments_controller.dart';
 import '../providers/settings_controller.dart';
 import '../providers/subs_controller.dart';
 import '../providers/webdav_sync_provider.dart';
@@ -735,7 +736,14 @@ class _ExactRemindersTileState extends ConsumerState<_ExactRemindersTile>
     // Re-register with the new precision.
     if (changed) {
       unawaited(
-        ref.read(subsControllerProvider.notifier).scheduleNotifications(),
+        ref
+            .read(subsControllerProvider.notifier)
+            .forceRescheduleNotifications(),
+      );
+      unawaited(
+        ref
+            .read(installmentsControllerProvider.notifier)
+            .forceRescheduleNotifications(),
       );
     }
   }

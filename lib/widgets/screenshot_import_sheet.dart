@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
@@ -21,6 +22,7 @@ Future<void> showScreenshotImportSheet(BuildContext context) {
     isScrollControlled: true,
     useSafeArea: true,
     isDismissible: false,
+    enableDrag: false,
     builder: (_) => const ScreenshotImportSheet(),
   );
 }
@@ -29,8 +31,9 @@ Future<void> showScreenshotImportSheet(BuildContext context) {
 typedef ScreenshotFilePicker = Future<List<XFile>> Function();
 
 class _PeriodRow {
-  _PeriodRow({required this.dueDate, required this.amount})
-    : controller = TextEditingController(text: _formatAmount(amount));
+  _PeriodRow({required this.dueDate, required double amount})
+    : amount = amount,
+      controller = TextEditingController(text: _formatAmount(amount));
 
   static String _formatAmount(double value) {
     final text = value.toStringAsFixed(2);
@@ -38,7 +41,7 @@ class _PeriodRow {
   }
 
   DateTime dueDate;
-  double amount;
+  double? amount;
   final TextEditingController controller;
 
   void dispose() => controller.dispose();
@@ -102,22 +105,26 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
               ),
             ],
           ));
+      if (!mounted) return;
       if (files.isEmpty) return;
 
       final drafts = <ScreenshotBillDraft>[];
       for (final file in files) {
         final lines = await widget.ocr.recognizeLines(file.path);
+        if (!mounted) return;
         drafts.add(
           parseScreenshotBill(lines, fileName: p.basename(file.path)),
         );
       }
       final merged = mergeScreenshotBillDrafts(drafts);
+      if (!mounted) return;
       if (merged.periods.isEmpty) {
         setState(() => _error = 'screenshot_import.empty'.tr());
         return;
       }
-      _applyDraft(merged);
+      setState(() => _applyDraft(merged));
     } catch (e) {
+      if (!mounted) return;
       setState(
         () => _error = 'screenshot_import.recognize_failed'.tr(args: ['$e']),
       );
@@ -145,15 +152,25 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
   }
 
   double get _total =>
-      _rows.fold<double>(0, (sum, row) => sum + row.amount);
+      _rows.fold<double>(0, (sum, row) => sum + (row.amount ?? 0));
+
+  bool get _hasInvalidAmount =>
+      _rows.any((row) => row.amount == null || !row.amount!.isFinite || row.amount! <= 0);
 
   void _addRow() {
     final last = _rows.isEmpty ? DateTime.now() : _rows.last.dueDate;
+    final nextMonth = DateTime(last.year, last.month + 1);
+    final maxDay = DateTime(nextMonth.year, nextMonth.month + 1, 0).day;
+    final nextDue = DateTime(
+      nextMonth.year,
+      nextMonth.month,
+      last.day.clamp(1, maxDay),
+    );
     setState(() {
       _rows.add(
         _PeriodRow(
-          dueDate: DateTime(last.year, last.month + 1, last.day),
-          amount: _rows.isEmpty ? 0 : _rows.last.amount,
+          dueDate: nextDue,
+          amount: _rows.isEmpty ? 0 : (_rows.last.amount ?? 0),
         ),
       );
     });
@@ -177,14 +194,13 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
   }
 
   Future<void> _create() async {
-    final periods = [
-      for (final row in _rows)
-        if (row.amount > 0) (dueDate: row.dueDate, amount: row.amount),
-    ]..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-    if (periods.isEmpty) {
+    if (_rows.isEmpty || _hasInvalidAmount) {
       setState(() => _error = 'screenshot_import.empty'.tr());
       return;
     }
+    final periods = [
+      for (final row in _rows) (dueDate: row.dueDate, amount: row.amount!),
+    ]..sort((a, b) => a.dueDate.compareTo(b.dueDate));
 
     setState(() {
       _busy = true;
@@ -233,73 +249,77 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
     final cs = theme.colorScheme;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.92;
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'screenshot_import.title'.tr(),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+    return PopScope(
+      canPop: !_busy,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'screenshot_import.title'.tr(),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                    onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-            ),
-            Flexible(
-              child: _recognized ? _buildReview(context) : _buildIdle(context),
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Text(
-                  _error!,
-                  style: theme.textTheme.bodySmall?.copyWith(color: cs.error),
+                    IconButton(
+                      tooltip:
+                          MaterialLocalizations.of(context).closeButtonTooltip,
+                      onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                    child: Text('dialogs.cancel'.tr()),
-                  ),
-                  const SizedBox(width: 8),
-                  if (_recognized)
-                    FilledButton.icon(
-                      onPressed: _busy ? null : _create,
-                      icon: _busy
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.check),
-                      label: Text('screenshot_import.create'.tr()),
-                    ),
-                ],
+              Flexible(
+                child: _recognized ? _buildReview(context) : _buildIdle(context),
               ),
-            ),
-          ],
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Text(
+                    _error!,
+                    style: theme.textTheme.bodySmall?.copyWith(color: cs.error),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                      child: Text('dialogs.cancel'.tr()),
+                    ),
+                    const SizedBox(width: 8),
+                    if (_recognized)
+                      FilledButton.icon(
+                        onPressed: _busy ? null : _create,
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.check),
+                        label: Text('screenshot_import.create'.tr()),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -481,6 +501,7 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
           const SizedBox(height: 12),
           for (var index = 0; index < _rows.length; index++)
             Padding(
+              key: ValueKey(_rows[index]),
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(
                 children: [
@@ -495,15 +516,33 @@ class _ScreenshotImportSheetState extends ConsumerState<ScreenshotImportSheet> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                          RegExp('[0-9.,]'),
+                        ),
+                      ],
                       decoration: InputDecoration(
                         prefixText: symbol,
                         border: const OutlineInputBorder(),
                         isDense: true,
+                        errorText:
+                            _rows[index].amount == null ||
+                                _rows[index].amount! <= 0
+                            ? ''
+                            : null,
+                        errorStyle: const TextStyle(height: 0, fontSize: 0),
                       ),
                       onChanged: (value) {
-                        final parsed = double.tryParse(value);
-                        if (parsed == null) return;
-                        setState(() => _rows[index].amount = parsed);
+                        final cleaned = value.trim().replaceAll(',', '');
+                        final parsed = cleaned.isEmpty
+                            ? null
+                            : double.tryParse(cleaned);
+                        final valid = parsed != null &&
+                                parsed.isFinite &&
+                                parsed > 0
+                            ? parsed
+                            : null;
+                        setState(() => _rows[index].amount = valid);
                       },
                     ),
                   ),

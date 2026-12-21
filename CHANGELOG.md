@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.8+91] - 2026-12-21
+
+### 中文
+
+* **修复：截图录入不再误造「幽灵账单」期数：** 收紧独立金额行识别规则，避免花呗等账单里紧邻的「12月待还」「共12期」「已还3期」等文字被误认成金额。
+* **修复：截图录入弹窗稳定性与金额校验：** 识别或创建期间防止被下滑/返回键强关，补充异步返回检查避免报错；清空或输入非法金额时不再静默保留旧值，并在保存前明确提示与拦截。
+* **修复：保护账单隐私（Android）：** 移除正式版 Android OCR 识别时向系统日志打印账单原文的调试输出。
+* **修复：Windows 截图识别退出稳定性：** 修正后台 OCR 线程在窗口关闭后的内存访问与消息队列泄漏风险。
+* **修复：直达记账页编辑流水的汇率冻结问题：** 确保在记账页直接增删改流水时等待历史数据加载完成，切换币种时正确冻结汇率且不会覆盖最新数据。
+* **修复：开启应用锁时点击窗口关闭按钮卡死（Windows）：** 锁屏状态下关闭确认弹窗现在会正确显示在锁屏界面上方并可正常操作，同时减少启动早期读取关闭偏好的竞态。
+* **修复：Android 切换「精确提醒」权限后立即生效：** 权限变化后强制刷新订阅与分期账单提醒，不再因增量缓存一致而跳过重排。
+
+### English
+
+* **Fixed: phantom bill periods in screenshot import:** Tightened standalone amount matching so adjacent labels such as "12月待还", "共12期", or "已还3期" are no longer mistaken for amounts.
+* **Fixed: screenshot import dialog lifecycle and amount validation:** Disabled drag/back dismissal while busy, added `mounted` guards after async steps, stopped keeping stale amounts when fields are cleared or invalid, and rejected invalid/non-positive rows before saving.
+* **Fixed: Android bill privacy:** Removed unconditional `debugPrint` logging of raw OCR text lines on release builds.
+* **Fixed: Windows OCR shutdown safety:** Removed the detached worker thread's `this` capture and added cleanup for stale result messages posted after window destruction.
+* **Fixed: FX-rate freezing when editing directly from Ledger:** Ledger mutations now await initial controller load so currency changes always freeze the right rate and never race with `build()`.
+* **Fixed: desktop close dialog deadlock while locked (Windows):** When App Lock is active, the close confirmation dialog now renders above the lock screen and stays interactive, while awaiting saved close preferences during startup.
+* **Fixed: Android exact-alarm toggle taking effect immediately:** Permission changes now force a full reschedule for both subscription and installment reminders instead of being skipped by the incremental cache.
+
 ## [2.3.7+90] - 2026-12-19
 
 ### 中文

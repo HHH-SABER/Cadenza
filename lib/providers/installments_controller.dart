@@ -703,6 +703,13 @@ class InstallmentsController
     });
   }
 
+  /// Drops the incremental reminder cache and re-schedules from scratch,
+  /// e.g. after Android exact-alarm precision changes.
+  Future<void> forceRescheduleNotifications() {
+    _notificationSync.invalidate();
+    return scheduleNotifications();
+  }
+
   String _reminderBody(PlannedInstallmentReminder reminder) => _bodyFor(
     title: reminder.title,
     periodIndex: reminder.periodIndex,

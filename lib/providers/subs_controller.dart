@@ -385,6 +385,13 @@ class SubsController extends _$SubsController {
     });
   }
 
+  /// Drops the incremental reminder cache and re-schedules from scratch,
+  /// e.g. after Android exact-alarm precision changes.
+  Future<void> forceRescheduleNotifications([List<SubSlice>? subs]) {
+    _notificationSync.invalidate();
+    return scheduleNotifications(subs);
+  }
+
   String? _sweptDay;
 
   /// Sweep toasts start here so their ids never collide with the scheduled

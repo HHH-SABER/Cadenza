@@ -88,4 +88,18 @@ void main() {
     expect(service.cancelRangeCalls, 2);
     expect(service.scheduled.map((n) => n.id), [0, 1]);
   });
+
+  test('invalidate forces a full reconcile even when nothing changed', () async {
+    final desired = [_reminder(0), _reminder(1), _reminder(2)];
+    await sync.apply(service: service, desired: desired);
+
+    await sync.apply(service: service, desired: desired);
+    expect(sync.lastCancelCalls, 0);
+    expect(sync.lastScheduleCalls, 0);
+
+    sync.invalidate();
+    await sync.apply(service: service, desired: desired);
+    expect(sync.lastCancelCalls, 1);
+    expect(sync.lastScheduleCalls, desired.length);
+  });
 }

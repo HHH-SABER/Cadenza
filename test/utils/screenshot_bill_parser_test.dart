@@ -63,6 +63,13 @@ void main() {
       expect(draft.repaymentDay, 20);
       expect(draft.firstDueDate, DateTime(2026, 12, 20));
       expect(draft.periods.first.amount, 317.58);
+      // "11月待还" followed by "12月待还" must not create a ghost period.
+      expect(
+        draft.periods.any(
+          (p) => p.dueDate == DateTime(2027, 11, 20) && p.amount == 12.0,
+        ),
+        isFalse,
+      );
       // 2027 and 2028 headers are honoured.
       expect(
         draft.periods.any((p) => p.dueDate == DateTime(2028, 5, 20)),
@@ -175,6 +182,36 @@ void main() {
 
       expect(draft.periods, isEmpty);
       expect(draft.unparsedLines, isEmpty);
+    });
+
+    test('period-count lines are never taken as standalone amounts', () {
+      final draft = parseScreenshotBill(
+        const [
+          '12月20日前应还(元)',
+          '11月待还',
+          '12月待还',
+          '共12期',
+          '已还3期',
+        ],
+        now: DateTime(2026, 12, 19),
+      );
+
+      expect(draft.periods, isEmpty);
+      expect(
+        draft.periods.where((p) => p.amount == 12.0 || p.amount == 3.0),
+        isEmpty,
+      );
+    });
+
+    test('currency-marked standalone amounts are still read', () {
+      double? amountOf(String line) => parseScreenshotBill(
+        ['12月20日前应还(元)', line],
+        now: DateTime(2026, 12, 19),
+      ).periods.singleOrNull?.amount;
+
+      expect(amountOf('¥12.50'), 12.5);
+      expect(amountOf('1,633·12元'), 1633.12);
+      expect(amountOf('103.45'), 103.45);
     });
   });
 

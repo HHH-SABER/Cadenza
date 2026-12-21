@@ -64,6 +64,18 @@ class _FakeOcr implements OcrService {
   Future<List<String>> recognizeLines(String imagePath) async => lines;
 }
 
+class _DelayedOcr implements OcrService {
+  _DelayedOcr(this.completer);
+
+  final Completer<List<String>> completer;
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  Future<List<String>> recognizeLines(String imagePath) => completer.future;
+}
+
 class _UnsupportedOcr implements OcrService {
   const _UnsupportedOcr();
 
@@ -233,5 +245,88 @@ void main() {
 
     expect(find.textContaining('暂不支持'), findsOneWidget);
     expect(find.text('选择截图'), findsNothing);
+  });
+
+  testWidgets('rejects invalid or empty amounts instead of keeping stale ones', (
+    tester,
+  ) async {
+    final h = (await tester.runAsync(_loadHarness))!;
+    addTearDown(h.dispose);
+
+    final lines = File('test/fixtures/ocr_baitiao_lines.txt').readAsLinesSync();
+    await _pumpSheet(
+      tester,
+      h.container,
+      ocr: _FakeOcr(lines),
+      pickFiles: () async => [
+        XFile('C:/tmp/Screenshot_20261217_155259_com_jd_jrapp_WebActiv.jpg'),
+      ],
+    );
+
+    await tester.tap(find.text('选择截图'));
+    await _waitUntil(
+      tester,
+      () => find.text('创建分期账单').evaluate().isNotEmpty,
+      reason: 'The review screen never appeared',
+    );
+
+    final amountField = find.widgetWithText(TextField, '138.83');
+    expect(amountField, findsOneWidget);
+
+    // Clearing the amount updates the running total immediately.
+    await tester.enterText(amountField, '');
+    await tester.pump();
+    expect(find.widgetWithText(TextField, '138.83'), findsNothing);
+    expect(find.textContaining('1494.29'), findsOneWidget);
+
+    // A zero amount is equally invalid.
+    await tester.enterText(
+      find.widgetWithText(TextField, '138.74').first,
+      '0',
+    );
+    await tester.pump();
+
+    await tester.tap(find.text('创建分期账单'));
+    await tester.pump();
+
+    expect(find.textContaining('没有识别到任何一期'), findsOneWidget);
+    expect(h.plans, isEmpty);
+  });
+
+  testWidgets('blocks back navigation while recognizing and survives unmount', (
+    tester,
+  ) async {
+    final h = (await tester.runAsync(_loadHarness))!;
+    addTearDown(h.dispose);
+
+    final completer = Completer<List<String>>();
+    final lines = File('test/fixtures/ocr_baitiao_lines.txt').readAsLinesSync();
+    await _pumpSheet(
+      tester,
+      h.container,
+      ocr: _DelayedOcr(completer),
+      pickFiles: () async => [
+        XFile('C:/tmp/Screenshot_20261217_155259_com_jd_jrapp_WebActiv.jpg'),
+      ],
+    );
+
+    await tester.tap(find.text('选择截图'));
+    await tester.pump();
+
+    final popScopeFinder = find.byType(PopScope);
+    expect(popScopeFinder, findsOneWidget);
+    expect(tester.widget<PopScope>(popScopeFinder).canPop, isFalse);
+
+    // Unmount the sheet while the OCR future is still pending.
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: h.container,
+        child: const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+      ),
+    );
+
+    // Completing after unmount must not touch the disposed state.
+    completer.complete(lines);
+    await tester.pump();
   });
 }

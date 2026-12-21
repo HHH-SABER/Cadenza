@@ -62,7 +62,7 @@ void Recognize(const winrt::hstring& path, PendingOcr* pending) {
 }  // namespace
 
 OcrChannel::OcrChannel(flutter::BinaryMessenger* messenger, HWND hwnd)
-    : hwnd_(hwnd) {
+    : hwnd_(hwnd), alive_(std::make_shared<std::atomic<bool>>(true)) {
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       messenger, "app.cadenza/ocr",
       &flutter::StandardMethodCodec::GetInstance());
@@ -73,6 +73,9 @@ OcrChannel::OcrChannel(flutter::BinaryMessenger* messenger, HWND hwnd)
 }
 
 OcrChannel::~OcrChannel() {
+  if (alive_) {
+    alive_->store(false, std::memory_order_release);
+  }
   if (channel_) {
     channel_->SetMethodCallHandler(nullptr);
   }
@@ -103,9 +106,15 @@ void OcrChannel::HandleMethodCall(
   auto pending = std::make_unique<PendingOcr>();
   pending->result = std::move(result);
   const winrt::hstring wide_path = winrt::to_hstring(*path);
-  std::thread([this, wide_path, raw = pending.release()]() {
+  const HWND hwnd = hwnd_;
+  const auto alive = alive_;
+  std::thread([hwnd, alive, wide_path, raw = pending.release()]() {
     Recognize(wide_path, raw);
-    PostMessageW(hwnd_, kResultMessage, 0, reinterpret_cast<LPARAM>(raw));
+    if (!alive->load(std::memory_order_acquire) ||
+        !PostMessageW(hwnd, kResultMessage, 0,
+                      reinterpret_cast<LPARAM>(raw))) {
+      delete raw;
+    }
   }).detach();
 }
 
@@ -125,4 +134,8 @@ void OcrChannel::CompletePending(LPARAM lparam) {
     pending->result->Success(flutter::EncodableValue(std::move(lines)));
   }
   delete pending;
+}
+
+void OcrChannel::DiscardPending(LPARAM lparam) {
+  delete reinterpret_cast<PendingOcr*>(lparam);
 }
